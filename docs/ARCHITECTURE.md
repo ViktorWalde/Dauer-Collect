@@ -1,143 +1,121 @@
 # Arquitetura
 
-## Visão Geral
+DauerCollect e organizado para manter a regra de negocio longe das bordas instaveis:
+hardware, arquivo, rede e sistema operacional.
 
-DauerCollect é um daemon Linux para coletar telemetria CAN/J1939 de máquinas
-agrícolas, armazenar localmente quando a rede estiver indisponível e publicar as
-leituras via MQTT.
+O dominio sabe representar uma leitura. Ele nao sabe abrir uma interface CAN, gravar
+em disco, publicar MQTT ou rodar como servico. Essas partes entram por portas pequenas
+e adaptadores.
 
-O sistema é organizado como um pipeline com fronteiras explícitas:
+## Visao Geral
 
-```text
-CAN/J1939 -> Acquisition -> Durable Queue -> Uplink -> MQTT Broker
-                 |              |             |
-                 +---------- Domain ----------+
-                                |
-                         Observability
+```mermaid
+flowchart LR
+  Machine[Maquina CAN/J1939] --> Source[Adaptador SocketCAN]
+  Sim[Simulador] --> SourcePort[ReadingSource]
+  Source --> SourcePort
+  SourcePort --> App[Aplicacao]
+  App --> QueuePort[ReadingQueue]
+  QueuePort --> Store[(Fila duravel)]
+  App --> PubPort[ReadingPublisher]
+  PubPort --> Mqtt[MQTT broker]
 ```
-
-Cada componente tem um ritmo e um modo de falha diferente. A arquitetura separa essas
-responsabilidades para impedir que uma falha de rede, disco ou equipamento derrube o
-sistema inteiro.
 
 ## Camadas
 
 ### Domain
 
-Contém os tipos centrais do projeto, sem dependência de Linux, MQTT, banco local ou
-framework externo.
-
 Tipos atuais:
 
-- `Equipment`: identifica frota/fazenda e equipamento;
-- `Spn`: identifica o parâmetro J1939 lido;
-- `Reading`: representa uma leitura imutável com equipamento, SPN, valor bruto,
-  timestamp de aquisição e sequência.
+- `Equipment`: identifica fazenda/frota e equipamento.
+- `Spn`: identifica o parametro J1939.
+- `Reading`: leitura imutavel com equipamento, SPN, valor bruto, timestamp de
+  aquisicao e sequencia.
 
-Regra: `domain` não conhece transporte, persistência, thread, arquivo ou rede.
+Regras do dominio:
 
-### Acquisition
+- nao depende de Linux, MQTT, arquivo, thread ou JSON;
+- valor bruto nao recebe escala ou offset;
+- timestamp nao e recalculado depois da aquisicao;
+- identidade usada em topico nao pode conter `/`.
 
-Responsável por ler frames CAN/J1939, validar o mínimo necessário e transformar o dado
-em `Reading`.
+### Application
 
-Responsabilidades futuras:
+Coordena o fluxo sem conhecer implementacao concreta:
 
-- abrir interface CAN;
-- isolar leitura por equipamento;
-- capturar timestamp no momento da aquisição;
-- manter contadores de erro por interface/equipamento;
-- nunca bloquear a aplicação inteira por causa de um equipamento ruim.
+- recebe leituras por `ReadingSource`;
+- grava em `ReadingQueue`;
+- publica por `ReadingPublisher`;
+- so confirma a fila depois que a publicacao for confirmada.
 
-### Durable Queue
+### Adapters
 
-Responsável por persistir leituras ainda não publicadas.
+Ficam nas bordas:
 
-Invariantes:
+- SocketCAN/J1939;
+- simulador deterministico;
+- fila em arquivo ou SQLite;
+- MQTT;
+- systemd, logs e metricas.
 
-- leitura aceita na fila deve sobreviver a reinício do processo;
-- publicação confirmada remove ou marca a leitura como entregue;
-- queda de rede aumenta profundidade da fila, mas não descarta dado;
-- corrupção ou erro de disco deve ser visível por log e métrica.
+## Fluxo Esperado
 
-### Uplink
+```mermaid
+sequenceDiagram
+  participant Source as ReadingSource
+  participant App as Aplicacao
+  participant Queue as ReadingQueue
+  participant Pub as ReadingPublisher
+  participant Broker as MQTT broker
 
-Responsável por consumir a fila e publicar via MQTT.
+  Source->>App: Reading
+  App->>Queue: push(reading)
+  App->>Queue: peek()
+  Queue-->>App: Reading pendente
+  App->>Pub: publish(reading)
+  Pub->>Broker: publish QoS 1
+  Broker-->>Pub: ack
+  Pub-->>App: sucesso
+  App->>Queue: ack(reading)
+```
 
-Contrato inicial:
+## Contrato MQTT Inicial
 
-- tópico: `dauer/{fleet}/{equipment}`;
-- payload JSON;
-- QoS 1;
-- reconexão com backoff;
-- deduplicação possível no consumidor via sequência por equipamento.
+Topico:
 
-Exemplo de payload planejado:
+```text
+dauer/{fleet}/{equipment}
+```
+
+Payload planejado:
 
 ```json
 {
   "spn": 190,
   "raw_value": 1234,
-  "timestamp": "2026-06-17T14:32:05.123Z",
+  "timestamp": "2026-07-07T12:34:56.789Z",
   "sequence": 42
 }
 ```
 
-### Observability
+## Invariantes
 
-Transversal ao sistema.
+1. Leitura aceita nao pode sumir silenciosamente.
+2. Fila duravel e a fonte de verdade do que ainda falta publicar.
+3. `ack` da fila so acontece depois de confirmacao de publicacao.
+4. Broker offline aumenta fila, nao derruba o processo.
+5. Falha de um equipamento nao para os demais.
+6. Build e testes devem funcionar por terminal.
 
-Métricas mínimas:
+## Proxima Direcao
 
-- profundidade da fila;
-- leituras por segundo;
-- publicações confirmadas por segundo;
-- falhas de aquisição;
-- falhas de publicação;
-- tempo desde a última publicação confirmada.
+A ordem mais segura continua:
 
-Logs devem responder: qual equipamento falhou, qual interface falhou, se a fila está
-crescendo e se o uplink está reconectando.
-
-## Organização de Código
-
-```text
-include/dauercollect/
-  domain/          # contratos publicos da biblioteca
-
-src/
-  domain/          # implementacao dos tipos de dominio
-  acquisition/     # planejado
-  queue/           # planejado
-  uplink/          # planejado
-  observability/   # planejado
-
-apps/
-  dauercollect.cpp # composicao da aplicacao
-
-tests/
-  *_tests.cpp      # testes pequenos, executados por CTest
-```
-
-## Regras de Arquitetura
-
-1. `domain` não depende de nenhuma camada.
-2. `apps` compõe dependências, mas não concentra regra de domínio.
-3. Componentes se comunicam por tipos explícitos, não por mapas de strings.
-4. Erros devem atravessar fronteiras como valores ou tipos dedicados, não como texto
-   solto.
-5. Código que toca hardware, rede ou disco deve ter uma interface pequena para permitir
-   teste sem o recurso real.
-6. Cada etapa nova entra com teste mínimo e build limpo em modo rigoroso.
-
-## Política de Erros
-
-O projeto deve distinguir:
-
-- erro recuperável: broker offline, equipamento sem resposta, fila temporariamente cheia;
-- erro operacional grave: disco indisponível, permissão inválida, configuração ausente;
-- erro de programação: violação de contrato interno.
-
-Erros recuperáveis geram retry/backoff e métrica. Erros operacionais graves devem
-falhar cedo com mensagem clara. Erros de programação devem ser capturados por testes,
-assertivas internas ou sanitizers.
+1. serializacao JSON de `Reading`;
+2. fila em memoria;
+3. caso de uso ligando fonte, fila e publicador;
+4. fila duravel;
+5. simulador;
+6. SocketCAN com `vcan`;
+7. MQTT;
+8. systemd, logs e metricas.

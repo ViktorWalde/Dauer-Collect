@@ -16,8 +16,7 @@ private:
   Value value_;
 };
 
-[[nodiscard]] constexpr auto operator==(Spn lhs, Spn rhs) noexcept -> bool
-{
+[[nodiscard]] constexpr auto operator==(Spn lhs, Spn rhs) noexcept -> bool {
   return lhs.value() == rhs.value();
 }
 

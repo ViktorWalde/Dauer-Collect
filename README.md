@@ -1,60 +1,85 @@
 # DauerCollect
 
-Coletor de telemetria resiliente para máquinas e equipamentos agrícolas em C++ sobre Linux.
+DauerCollect e um coletor de telemetria para maquinas agricolas em Linux.
 
-DauerCollect lê dados CAN/J1939, grava as leituras em uma fila durável e publica via
-MQTT quando houver conectividade. A rede instável do campo e a falha parcial de
-equipamentos são tratadas como condições normais de operação.
+A ideia e simples: ler dados CAN/J1939, guardar localmente o que ainda nao foi
+enviado e publicar por MQTT quando a rede permitir. Em campo, queda de internet,
+broker fora do ar e reinicio de processo nao sao excecao; fazem parte do problema.
+Por isso a fila duravel e a peca central do projeto.
 
-## Objetivo
+## O Que Este Projeto Treina
 
-O projeto existe para demonstrar engenharia de sistemas embarcados/Linux aplicada ao
-AgTech: aquisição de dados, persistência local, publicação assíncrona, observabilidade
-e disciplina de qualidade em C++.
+- C++ moderno com build rigoroso.
+- Modelagem de dominio com tipos pequenos e explicitos.
+- Separacao entre dominio, aplicacao e adaptadores.
+- Persistencia local antes de rede.
+- SocketCAN/J1939, MQTT, systemd e observabilidade em Linux.
+- Desenvolvimento reproduzivel sem depender de IDE.
 
-A propriedade central é durabilidade: dado lido do barramento não deve ser descartado
-porque a rede caiu, o broker ficou indisponível ou o processo reiniciou.
+## Decisoes de Base
 
-## Decisões de engenharia
+- O dominio trabalha com `Equipment`, `Spn` e `Reading`.
+- O valor coletado permanece bruto; escala e unidade ficam para consumidores ou
+  camadas futuras.
+- O timestamp pertence ao momento de aquisicao, nao ao momento de publicacao.
+- MQTT usa entrega ao-menos-uma-vez; duplicatas devem ser resolvidas por sequencia.
+- Hardware, disco, rede e Linux entram por adaptadores.
 
-- **Fila durável:** aquisição e publicação têm ritmos diferentes. A fila em disco é a
-  fronteira entre elas e a fonte de verdade para leituras ainda não publicadas.
-- **Valor bruto:** o coletor preserva o valor recebido do barramento. Escala, offset e
-  significado físico ficam na camada consumidora.
-- **Timestamp de aquisição:** o instante registrado é o da leitura no barramento, não o
-  da publicação.
-- **MQTT QoS 1:** a entrega é ao-menos-uma-vez. Duplicatas são resolvidas por sequência
-  por equipamento no consumidor.
-- **Degradação parcial:** falha de um equipamento não deve interromper os demais.
-- **C++ disciplinado:** warnings como erro, C++ sem extensões do compilador, testes e
-  sanitizers desde o início.
+## Arquitetura Resumida
+
+```text
+SocketCAN/J1939 ou simulador
+          |
+          v
+   ReadingSource
+          |
+          v
+   ReadingQueue  ---> armazenamento duravel
+          |
+          v
+ ReadingPublisher ---> MQTT QoS 1
+
+Domain: Equipment, Spn, Reading
+```
+
+Mais detalhes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Estado Atual
+
+| Area | Estado |
+|------|--------|
+| CMake, presets e CTest | pronto |
+| clang-format, clang-tidy e clangd | pronto |
+| Dominio inicial | pronto |
+| Validacao de `Equipment` | pronto |
+| Portas de aquisicao, fila e uplink | pronto |
+| Serializacao JSON | proximo |
+| Fila em memoria | planejado |
+| Fila duravel | planejado |
+| SocketCAN/vcan | planejado |
+| MQTT | planejado |
+| systemd e metricas | planejado |
 
 ## Estrutura
 
 ```text
-.
-├── apps/                         # executaveis
-│   └── dauercollect.cpp
-├── include/dauercollect/         # headers publicos da biblioteca
-│   └── domain/
-├── src/                          # implementacao da biblioteca
-│   └── domain/
-├── tests/                        # testes executaveis pelo CTest
-├── docs/
-│   ├── ARCHITECTURE.md
-│   └── TASKS.md
-├── CMakeLists.txt
-└── CMakePresets.json
+apps/                         executavel
+include/dauercollect/         headers publicos
+src/                          implementacao
+tests/                        testes via CTest
+docs/                         documentacao publica
+CMakeLists.txt
+CMakePresets.json
 ```
 
 ## Build
 
-Pré-requisitos:
+Requisitos:
 
-- compilador C++ com suporte a C++23;
-- CMake 3.25 ou superior;
-- Ninja;
-- Linux para as etapas futuras de SocketCAN/J1939.
+- CMake 3.25+
+- Ninja
+- compilador C++23
+- clang-format e clang-tidy recomendados
 
 ```bash
 cmake --preset debug
@@ -63,7 +88,7 @@ ctest --preset debug
 ./build/debug/dauercollect_app
 ```
 
-Build com sanitizers:
+Com sanitizers:
 
 ```bash
 cmake --preset debug-asan
@@ -71,30 +96,28 @@ cmake --build --preset debug-asan
 ctest --preset debug-asan
 ```
 
-## Rigor de compilação
+Rotina antes de fechar uma mudanca:
 
-O projeto compila com `-Werror` e um conjunto amplo de warnings:
+```bash
+cmake --build --preset debug
+ctest --preset debug
+cmake --build build/debug --target check-format
+cmake --build build/debug --target tidy
+```
 
-- `-Wall -Wextra -Wpedantic`;
-- conversões perigosas: `-Wconversion -Wsign-conversion`;
-- legibilidade e manutenção: `-Wshadow -Wold-style-cast -Wformat=2`;
-- checks adicionais por compilador quando disponíveis.
+## IDE
 
-A regra prática é simples: se o compilador reclamou, o código ainda não está pronto.
+O projeto nao depende de CLion, VS Code ou qualquer editor especifico. A fonte da
+verdade e CMake. O CLion deve abrir o projeto direto pelo `CMakeLists.txt`; `clangd`
+usa `build/debug/compile_commands.json` quando o preset `debug` ja foi configurado.
 
-## Estado
+## Pesquisa Paralela
 
-| Componente                     | Estado          |
-|--------------------------------|-----------------|
-| Build CMake rigoroso           | Feito           |
-| Tipos de domínio iniciais      | Feito           |
-| Testes de domínio              | Feito           |
-| Serialização JSON              | Planejado       |
-| Fila durável                   | Planejado       |
-| Aquisição SocketCAN/J1939      | Planejado       |
-| Uplink MQTT                    | Planejado       |
-| Observabilidade                | Planejado       |
-| Serviço systemd                | Planejado       |
+[docs/HARDWARE_RESEARCH.md](docs/HARDWARE_RESEARCH.md) guarda uma avaliacao separada
+de hardware barato para pequenos produtores. Ela nao muda o dominio atual baseado em
+SPN/J1939; qualquer mudanca de premissa precisa virar decisao explicita.
 
-Veja [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para a arquitetura e
-[docs/TASKS.md](docs/TASKS.md) para a trilha de implementação e estudo.
+## Licenca
+
+Ainda nao definida. Antes de publicar como open source de fato, escolher e commitar
+uma licenca explicita.

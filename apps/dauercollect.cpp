@@ -5,8 +5,7 @@
 #include <chrono>
 #include <iostream>
 
-auto main() -> int
-{
+auto main() -> int {
   using dauercollect::domain::Equipment;
   using dauercollect::domain::Reading;
   using dauercollect::domain::Spn;

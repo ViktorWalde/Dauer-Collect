@@ -1,38 +1,57 @@
-# Builds CMake ---------------------------------------------------------------
+# Build
 /build*/
 /cmake-build-*/
-
-# Caches locais --------------------------------------------------------------
+/out/
 /target/
 
-# Editores / IDEs -------------------------------------------------------------
-/.idea/
-/.zed/
-/.vscode/
-
-# Artefatos de compilação (caso algo escape do diretório de build) ------------
+# Artefatos C/C++
 *.o
+*.obj
 *.a
 *.so
 *.so.*
+*.dylib
+*.dll
+*.exe
 
-# Core dumps ------------------------------------------------------------------
-core
-*.core
-
-# Arquivos temporários de editor ----------------------------------------------
-*~
+# IDE/editor
+/.idea/
+/.vscode/
+/.zed/
 *.swp
-.*.swp
+*.swo
+*~
 
-# Lixo de sistema operacional -------------------------------------------------
+# Sistema operacional
 .DS_Store
 .directory
 Thumbs.db
 
-# Config local do Claude Code (permissões da máquina, não compartilhar) -------
-/.claude/settings.local.json
+# Logs, dumps e temporarios
+*.log
+core
+*.core
+*.tmp
+*.temp
 
-# Contexto e documentação privados (não publicar no GitHub) -------------------
+# Segredos e configuracao local
+.env
+.env.*
+!.env.example
+
+# Contexto privado do projeto
 /docsprivate/
+
+# Ferramentas de IA/agent locais
 /CLAUDE.md
+/AGENTS.md
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.continue/
+/.gemini/
+/.windsurf/
+/.aider*
+/.cursorrules
+/.github/copilot-instructions.md

@@ -1,0 +1,48 @@
+CompileFlags:
+  CompilationDatabase: build/debug
+  Remove:
+    [
+      -Wduplicated-branches,
+      -Wduplicated-cond,
+      -Wlogical-op,
+      -Wuseless-cast,
+    ]
+Index:
+  Background: Build
+Diagnostics:
+  ClangTidy:
+    Add:
+      [
+        bugprone-*,
+        cert-*,
+        clang-analyzer-*,
+        concurrency-*,
+        cppcoreguidelines-*,
+        misc-*,
+        modernize-*,
+        performance-*,
+        readability-*,
+      ]
+    Remove:
+      [
+        bugprone-easily-swappable-parameters,
+        cert-err33-c,
+        concurrency-mt-unsafe,
+        cppcoreguidelines-avoid-magic-numbers,
+        cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+        cppcoreguidelines-pro-type-vararg,
+        misc-include-cleaner,
+        modernize-use-trailing-return-type,
+        readability-function-cognitive-complexity,
+        readability-identifier-length,
+        readability-magic-numbers,
+      ]
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
+Completion:
+  AllScopes: Yes
+  ArgumentLists: FullPlaceholders
+InlayHints:
+  Enabled: Yes
+Hover:
+  ShowAKA: Yes

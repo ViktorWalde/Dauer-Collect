@@ -27,6 +27,15 @@
       }
     },
     {
+      "name": "debug-tidy",
+      "displayName": "Debug com clang-tidy",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/debug-tidy",
+      "cacheVariables": {
+        "DAUERCOLLECT_ENABLE_CLANG_TIDY": "ON"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release rigoroso",
       "inherits": "debug",
@@ -44,6 +53,10 @@
     {
       "name": "debug-asan",
       "configurePreset": "debug-asan"
+    },
+    {
+      "name": "debug-tidy",
+      "configurePreset": "debug-tidy"
     },
     {
       "name": "release",
@@ -64,6 +77,13 @@
       "environment": {
         "LSAN_OPTIONS": "detect_leaks=0"
       },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug-tidy",
+      "configurePreset": "debug-tidy",
       "output": {
         "outputOnFailure": true
       }
