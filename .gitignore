@@ -1,0 +1,38 @@
+# Builds CMake ---------------------------------------------------------------
+/build*/
+/cmake-build-*/
+
+# Caches locais --------------------------------------------------------------
+/target/
+
+# Editores / IDEs -------------------------------------------------------------
+/.idea/
+/.zed/
+/.vscode/
+
+# Artefatos de compilação (caso algo escape do diretório de build) ------------
+*.o
+*.a
+*.so
+*.so.*
+
+# Core dumps ------------------------------------------------------------------
+core
+*.core
+
+# Arquivos temporários de editor ----------------------------------------------
+*~
+*.swp
+.*.swp
+
+# Lixo de sistema operacional -------------------------------------------------
+.DS_Store
+.directory
+Thumbs.db
+
+# Config local do Claude Code (permissões da máquina, não compartilhar) -------
+/.claude/settings.local.json
+
+# Contexto e documentação privados (não publicar no GitHub) -------------------
+/docsprivate/
+/CLAUDE.md
