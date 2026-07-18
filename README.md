@@ -27,35 +27,58 @@ Por isso a fila duravel e a peca central do projeto.
 
 ## Arquitetura Resumida
 
-```text
-SocketCAN/J1939 ou simulador
-          |
-          v
-   ReadingSource
-          |
-          v
-   ReadingQueue  ---> armazenamento duravel
-          |
-          v
- ReadingPublisher ---> MQTT QoS 1
+Fluxo de dados, da maquina ao broker. O nucleo depende de portas (interfaces); hardware,
+disco e rede entram por adaptadores na borda.
 
-Domain: Equipment, Spn, Reading
+```mermaid
+flowchart TD
+    CAN[SocketCAN / J1939] --> Src["ReadingSource (porta)"]
+    Sim[Simulador] --> Src
+    Src --> App[Aplicacao]
+    App --> Q["ReadingQueue (porta)"]
+    Q -.-> Store[(Fila duravel)]
+    App --> Pub["ReadingPublisher (porta)"]
+    Pub --> Broker[MQTT broker QoS 1]
 ```
 
-Mais detalhes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Modelo de dominio (imutavel, tipos fortes):
+
+```mermaid
+classDiagram
+    class Equipment {
+      +fleet() string
+      +id() string
+      +topic_name() string
+    }
+    class Spn {
+      +value() uint32
+    }
+    class Reading {
+      +raw_value() uint64
+      +timestamp() Timestamp
+      +sequence() uint64
+      +mqtt_topic() string
+    }
+    Reading o-- Equipment
+    Reading o-- Spn
+```
+
+Mais detalhes: [docs/OVERVIEW.md](docs/OVERVIEW.md) (visao tecnica) e
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas e fluxo).
 
 ## Estado Atual
 
 | Area | Estado |
 |------|--------|
 | CMake, presets e CTest | pronto |
-| clang-format, clang-tidy e clangd | pronto |
-| Dominio inicial | pronto |
+| clang-format, clang-tidy e clangd (IWYU estrito) | pronto |
+| Dominio (`Equipment`, `Spn`, `Reading`) com testes | pronto |
 | Validacao de `Equipment` | pronto |
 | Portas de aquisicao, fila e uplink | pronto |
-| Serializacao JSON | proximo |
-| Fila em memoria | planejado |
-| Fila duravel | planejado |
+| Timestamp UTC (ISO 8601, ms) | proximo |
+| Serializacao JSON | planejado |
+| Sequencia por equipamento | planejado |
+| Fila em memoria e duravel | planejado |
 | SocketCAN/vcan | planejado |
 | MQTT | planejado |
 | systemd e metricas | planejado |

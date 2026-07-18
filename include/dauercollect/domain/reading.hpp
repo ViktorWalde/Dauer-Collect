@@ -9,6 +9,13 @@
 
 namespace dauercollect::domain {
 
+/// Leitura imutavel de telemetria: uma amostra de um parametro em um instante.
+///
+/// Responsabilidade: transportar, sem alterar, o que foi adquirido. Uma vez construida
+/// nao muda (sem setters). Invariantes de dominio:
+/// - `raw_value` e o valor bruto, sem escala nem offset;
+/// - `timestamp` e o instante da aquisicao, nunca recalculado depois;
+/// - equipamento, SPN e sequencia sao preservados como recebidos.
 class Reading final {
 public:
   using RawValue = std::uint64_t;
@@ -22,6 +29,8 @@ public:
   [[nodiscard]] auto raw_value() const noexcept -> RawValue;
   [[nodiscard]] auto timestamp() const noexcept -> Timestamp;
   [[nodiscard]] auto sequence() const noexcept -> Sequence;
+
+  /// Topico MQTT de destino desta leitura: `dauer/<fleet>/<id>`.
   [[nodiscard]] auto mqtt_topic() const -> std::string;
 
 private:

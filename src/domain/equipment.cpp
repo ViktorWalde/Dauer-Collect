@@ -1,6 +1,7 @@
 #include "dauercollect/domain/equipment.hpp"
 
 #include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 

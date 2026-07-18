@@ -1,5 +1,9 @@
 #include "dauercollect/domain/reading.hpp"
 
+#include "dauercollect/domain/equipment.hpp"
+#include "dauercollect/domain/spn.hpp"
+
+#include <string>
 #include <utility>
 
 namespace dauercollect::domain {
