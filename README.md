@@ -66,6 +66,15 @@ classDiagram
 Mais detalhes: [docs/OVERVIEW.md](docs/OVERVIEW.md) (visao tecnica) e
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas e fluxo).
 
+## Ecossistema
+
+Este repositorio tambem hospeda o **DauerSim** (em [`DauerSim/`](DauerSim/README.md)), um
+produto irmao: simulador deterministico headless que produz telemetria CAN/J1939 por
+SocketCAN/vcan para validar o DauerCollect sem hardware fisico. Sao processos separados, sem
+acoplamento interno; o coletor nao depende do simulador nem de OpenGL. Ele serve para
+consolidar o DauerCollect ate uma V1.0/MVP; sua propria fisica e visualizacao sao fases
+posteriores.
+
 ## Estado Atual
 
 | Area | Estado |

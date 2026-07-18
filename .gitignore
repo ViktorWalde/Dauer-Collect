@@ -42,6 +42,7 @@ core
 
 # Contexto privado do projeto
 /docsprivate/
+/DauerSim/docsprivate
 
 # Ferramentas de IA/agent locais
 /CLAUDE.md
