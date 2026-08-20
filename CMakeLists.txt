@@ -95,6 +95,9 @@ set(
   src/domain/sequence_generator.cpp
   src/domain/spn.cpp
   src/domain/timestamp.cpp
+  src/platform/crc32.cpp
+  src/platform/number_scanning.cpp
+  src/serialization/reading_json.cpp
 )
 
 set(
@@ -105,7 +108,10 @@ set(
   include/dauercollect/domain/sequence_generator.hpp
   include/dauercollect/domain/spn.hpp
   include/dauercollect/domain/timestamp.hpp
+  include/dauercollect/platform/crc32.hpp
+  include/dauercollect/platform/number_scanning.hpp
   include/dauercollect/queue/reading_queue.hpp
+  include/dauercollect/serialization/reading_json.hpp
   include/dauercollect/uplink/reading_publisher.hpp
 )
 
@@ -122,6 +128,7 @@ set(DAUERCOLLECT_APP_SOURCES apps/dauercollect.cpp)
 set(
   DAUERCOLLECT_TEST_SUITES
   domain
+  serialization
 )
 
 
