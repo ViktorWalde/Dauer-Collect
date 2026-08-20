@@ -90,6 +90,8 @@ endif()
 
 set(
   DAUERCOLLECT_LIBRARY_SOURCES
+  src/app/collector.cpp
+  src/app/config.cpp
   src/domain/equipment.cpp
   src/domain/reading.cpp
   src/domain/sequence_generator.cpp
@@ -105,6 +107,8 @@ set(
 set(
   DAUERCOLLECT_PUBLIC_HEADERS
   include/dauercollect/acquisition/reading_source.hpp
+  include/dauercollect/app/collector.hpp
+  include/dauercollect/app/config.hpp
   include/dauercollect/domain/equipment.hpp
   include/dauercollect/domain/reading.hpp
   include/dauercollect/domain/sequence_generator.hpp
@@ -134,6 +138,7 @@ set(
   domain
   serialization
   queue
+  app
 )
 
 
