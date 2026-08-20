@@ -1,5 +1,6 @@
 #include "dauercollect/domain/equipment.hpp"
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -8,28 +9,35 @@
 namespace dauercollect::domain {
 namespace {
 
-[[nodiscard]] auto is_blank(std::string_view value) noexcept -> bool {
-  return value.find_first_not_of(" \t\n\r") == std::string_view::npos;
+/// Alfabeto permitido em cada parte da identidade.
+///
+/// Lista branca, nao lista negra: proibir apenas os caracteres conhecidos como perigosos
+/// (`/`, `+`, `#`) deixaria passar espaco, aspas, byte nulo e UTF-8 arbitrario, e cada um
+/// deles vira um problema diferente uma camada adiante. Com lista branca, um caractere
+/// novo so entra por decisao explicita.
+[[nodiscard]] auto is_allowed(char character) noexcept -> bool {
+  const bool is_lower = character >= 'a' && character <= 'z';
+  const bool is_upper = character >= 'A' && character <= 'Z';
+  const bool is_digit = character >= '0' && character <= '9';
+  const bool is_separator = character == '-' || character == '_' || character == '.';
+
+  return is_lower || is_upper || is_digit || is_separator;
 }
 
-[[nodiscard]] auto contains_topic_separator(std::string_view value) noexcept -> bool {
-  return value.contains('/');
+[[nodiscard]] auto is_valid_part(std::string_view value) noexcept -> bool {
+  return !value.empty() && std::ranges::all_of(value, is_allowed);
 }
 
 } // namespace
 
 Equipment::Equipment(std::string fleet, std::string id)
     : fleet_{std::move(fleet)}, id_{std::move(id)} {
-  if (is_blank(fleet_)) {
-    throw std::invalid_argument{"equipment fleet must not be blank"};
+  if (!is_valid_part(fleet_)) {
+    throw std::invalid_argument{"equipment fleet must be a non-empty [A-Za-z0-9._-] identifier"};
   }
 
-  if (is_blank(id_)) {
-    throw std::invalid_argument{"equipment id must not be blank"};
-  }
-
-  if (contains_topic_separator(fleet_) || contains_topic_separator(id_)) {
-    throw std::invalid_argument{"equipment identity must not contain topic separator"};
+  if (!is_valid_part(id_)) {
+    throw std::invalid_argument{"equipment id must be a non-empty [A-Za-z0-9._-] identifier"};
   }
 }
 
@@ -47,6 +55,14 @@ auto Equipment::topic_name() const -> std::string {
 
 auto operator==(const Equipment& lhs, const Equipment& rhs) noexcept -> bool {
   return lhs.fleet() == rhs.fleet() && lhs.id() == rhs.id();
+}
+
+auto operator<(const Equipment& lhs, const Equipment& rhs) noexcept -> bool {
+  if (lhs.fleet() != rhs.fleet()) {
+    return lhs.fleet() < rhs.fleet();
+  }
+
+  return lhs.id() < rhs.id();
 }
 
 } // namespace dauercollect::domain

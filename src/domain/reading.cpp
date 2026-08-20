@@ -37,4 +37,10 @@ auto Reading::mqtt_topic() const -> std::string {
   return "dauer/" + equipment_.topic_name();
 }
 
+auto operator==(const Reading& lhs, const Reading& rhs) noexcept -> bool {
+  return lhs.equipment() == rhs.equipment() && lhs.spn() == rhs.spn() &&
+         lhs.raw_value() == rhs.raw_value() && lhs.timestamp() == rhs.timestamp() &&
+         lhs.sequence() == rhs.sequence();
+}
+
 } // namespace dauercollect::domain

@@ -2,8 +2,8 @@
 
 #include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/spn.hpp"
+#include "dauercollect/domain/timestamp.hpp"
 
-#include <chrono>
 #include <cstdint>
 #include <string>
 
@@ -19,7 +19,6 @@ namespace dauercollect::domain {
 class Reading final {
 public:
   using RawValue = std::uint64_t;
-  using Timestamp = std::chrono::system_clock::time_point;
   using Sequence = std::uint64_t;
 
   Reading(Equipment equipment, Spn spn, RawValue raw_value, Timestamp timestamp, Sequence sequence);
@@ -40,5 +39,13 @@ private:
   Timestamp timestamp_;
   Sequence sequence_;
 };
+
+/// Igualdade por valor: mesma aquisicao em todos os campos.
+///
+/// A fila usa esta igualdade para casar o `ack` com a leitura publicada. Comparar todos
+/// os campos, e nao so `(equipamento, sequencia)`, mantem a fila honesta: se um dia duas
+/// leituras diferentes recebessem a mesma sequencia, o `ack` falharia em vez de descartar
+/// a leitura errada em silencio.
+[[nodiscard]] auto operator==(const Reading& lhs, const Reading& rhs) noexcept -> bool;
 
 } // namespace dauercollect::domain

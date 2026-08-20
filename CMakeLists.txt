@@ -92,7 +92,9 @@ set(
   DAUERCOLLECT_LIBRARY_SOURCES
   src/domain/equipment.cpp
   src/domain/reading.cpp
+  src/domain/sequence_generator.cpp
   src/domain/spn.cpp
+  src/domain/timestamp.cpp
 )
 
 set(
@@ -100,7 +102,9 @@ set(
   include/dauercollect/acquisition/reading_source.hpp
   include/dauercollect/domain/equipment.hpp
   include/dauercollect/domain/reading.hpp
+  include/dauercollect/domain/sequence_generator.hpp
   include/dauercollect/domain/spn.hpp
+  include/dauercollect/domain/timestamp.hpp
   include/dauercollect/queue/reading_queue.hpp
   include/dauercollect/uplink/reading_publisher.hpp
 )
@@ -129,6 +133,7 @@ endforeach()
 set(
   DAUERCOLLECT_TEST_HEADERS
   tests/support/test_harness.hpp
+  tests/support/reading_fixtures.hpp
 )
 
 set(
