@@ -1,11 +1,18 @@
 # DauerCollect
 
+[![CI](https://github.com/ViktorWalde/Dauer-Collect/actions/workflows/ci.yml/badge.svg)](https://github.com/ViktorWalde/Dauer-Collect/actions/workflows/ci.yml)
+
 DauerCollect e um coletor de telemetria para maquinas agricolas em Linux.
 
 A ideia e simples: ler dados CAN/J1939, guardar localmente o que ainda nao foi
 enviado e publicar por MQTT quando a rede permitir. Em campo, queda de internet,
 broker fora do ar e reinicio de processo nao sao excecao; fazem parte do problema.
 Por isso a fila duravel e a peca central do projeto.
+
+**Estado: V1.0 (MVP).** O caminho completo funciona ponta a ponta -- barramento CAN ate
+broker MQTT, com fila duravel no meio -- e a CI verifica isso a cada commit, inclusive
+matando o processo com `SIGKILL` durante a gravacao para provar que nada confirmado se
+perde.
 
 ## O Que Este Projeto Treina
 
@@ -22,8 +29,21 @@ Por isso a fila duravel e a peca central do projeto.
 - O valor coletado permanece bruto; escala e unidade ficam para consumidores ou
   camadas futuras.
 - O timestamp pertence ao momento de aquisicao, nao ao momento de publicacao.
-- MQTT usa entrega ao-menos-uma-vez; duplicatas devem ser resolvidas por sequencia.
+- MQTT usa entrega ao-menos-uma-vez; duplicatas sao resolvidas por sequencia.
 - Hardware, disco, rede e Linux entram por adaptadores.
+
+Duas decisoes merecem destaque porque contrariam o caminho mais curto:
+
+- **CAN cru em vez do stack `can-j1939` do kernel.** O stack do kernel resolveria
+  transporte multi-quadro e enderecamento, que este coletor nao precisa para PGN de
+  difusao de 8 bytes. Em troca, esconderia exatamente a parte que vale entender e
+  demonstrar: como o identificador de 29 bits vira PGN e como os SPN saem dos bytes.
+- **Cliente MQTT proprio em vez de biblioteca.** Um coletor so publica -- nao assina, nao
+  recebe. Isso reduz o protocolo necessario a CONNECT, PUBLISH, PUBACK, PINGREQ e
+  DISCONNECT: pequeno o bastante para ser implementado e testado byte a byte, e sem
+  nenhuma dependencia externa no build. A CI publica contra um Mosquitto de verdade,
+  porque teste de codec so prova que os bytes seguem a especificacao *como este projeto a
+  leu*.
 
 ## Arquitetura Resumida
 
@@ -33,10 +53,10 @@ disco e rede entram por adaptadores na borda.
 ```mermaid
 flowchart TD
     CAN[SocketCAN / J1939] --> Src["ReadingSource (porta)"]
-    Sim[Simulador] --> Src
-    Src --> App[Aplicacao]
+    Sim[Fonte simulada] --> Src
+    Src --> App[Aplicacao: Collector]
     App --> Q["ReadingQueue (porta)"]
-    Q -.-> Store[(Fila duravel)]
+    Q -.-> Store[(Journal em disco)]
     App --> Pub["ReadingPublisher (porta)"]
     Pub --> Broker[MQTT broker QoS 1]
 ```
@@ -64,16 +84,15 @@ classDiagram
 ```
 
 Mais detalhes: [docs/OVERVIEW.md](docs/OVERVIEW.md) (visao tecnica) e
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas e fluxo).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas, formato do journal e invariantes).
 
 ## Ecossistema
 
 Este repositorio tambem hospeda o **DauerSim** (em [`DauerSim/`](DauerSim/README.md)), um
 produto irmao: simulador deterministico headless que produz telemetria CAN/J1939 por
-SocketCAN/vcan para validar o DauerCollect sem hardware fisico. Sao processos separados, sem
-acoplamento interno; o coletor nao depende do simulador nem de OpenGL. Ele serve para
-consolidar o DauerCollect ate uma V1.0/MVP; sua propria fisica e visualizacao sao fases
-posteriores.
+SocketCAN/vcan. Sao processos separados, sem acoplamento interno; o coletor nao depende
+dele. Para a V1.0, a bancada usa `vcan` + `cansend` diretamente
+([`scripts/vcan-demo.sh`](scripts/vcan-demo.sh)); o DauerSim e fase posterior.
 
 ## Estado Atual
 
@@ -81,27 +100,41 @@ posteriores.
 |------|--------|
 | CMake, presets e CTest | pronto |
 | clang-format, clang-tidy e clangd (IWYU estrito) | pronto |
+| CI (gcc, clang, sanitizers, portoes estaticos e broker real) | pronto |
 | Dominio (`Equipment`, `Spn`, `Reading`) com testes | pronto |
-| Validacao de `Equipment` | pronto |
-| Portas de aquisicao, fila e uplink | pronto |
-| Timestamp UTC (ISO 8601, ms) | proximo |
-| Serializacao JSON | planejado |
-| Sequencia por equipamento | planejado |
-| Fila em memoria e duravel | planejado |
-| SocketCAN/vcan | planejado |
-| MQTT | planejado |
-| systemd e metricas | planejado |
+| Timestamp UTC (ISO 8601, ms) com ida e volta | pronto |
+| Serializacao JSON (payload e registro de fila) | pronto |
+| Sequencia por equipamento, com retomada apos reinicio | pronto |
+| Fila em memoria | pronto |
+| Fila duravel (journal + CRC + compactacao atomica) | pronto |
+| Caso de uso do pipeline (`Collector`) | pronto |
+| Aquisicao simulada, deterministica | pronto |
+| SocketCAN/J1939 (CAN cru, decodificacao propria) | pronto |
+| MQTT 3.1.1 QoS 1 (cliente proprio) | pronto |
+| Log para journald, sinais e unidade systemd | pronto |
+| Teste de queda com `SIGKILL` em voo | pronto |
+| Metricas/Prometheus, dashboard | fora do escopo da V1.0 |
+| Consumidor MQTT em Go | proxima etapa |
 
 ## Estrutura
 
 ```text
 apps/                         executavel
-include/dauercollect/         headers publicos
-src/                          implementacao
-tests/                        testes via CTest
+include/dauercollect/         headers publicos, por camada
+  acquisition/                  porta, decodificacao J1939, fontes
+  app/                          caso de uso e configuracao
+  domain/                       Equipment, Spn, Reading, Timestamp, sequencia
+  platform/                     log, sinais, CRC32, utilitarios POSIX
+  queue/                        porta e as duas filas
+  serialization/                JSON de payload e de registro
+  uplink/                       porta, codec MQTT e publicador
+src/                          implementacao, espelhando include/
+tests/                        uma suite por camada, via CTest
+tests/support/                harness proprio e fixtures
+scripts/                      demonstracao com vcan e verificacao de ponta a ponta
+packaging/                    unidade systemd
 docs/                         documentacao publica
-CMakeLists.txt
-CMakePresets.json
+.github/workflows/            CI
 ```
 
 ## Build
@@ -111,31 +144,113 @@ Requisitos:
 - CMake 3.25+
 - Ninja
 - compilador C++23
-- clang-format e clang-tidy recomendados
+- clang-format e clang-tidy 19 ou mais novo, para os portoes estaticos
+
+Configure, build e teste em um comando (workflow preset):
+
+```bash
+cmake --workflow --preset debug
+./build/debug/dauercollect_app --help
+```
+
+Se preferir passo a passo, os presets individuais continuam valendo:
 
 ```bash
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
+```
+
+Outros workflows: `debug-clang` (mesmo build sob clang, para pegar divergencia de
+compilador), `debug-asan` (address + undefined sanitizer) e `release`.
+
+Rotina antes de fechar uma mudanca -- build, testes e os dois portoes estaticos:
+
+```bash
+cmake --workflow --preset gates
+```
+
+## Rodando
+
+Sem argumento nenhum, o coletor sobe com fonte simulada e broker em `127.0.0.1:1883`:
+
+```bash
 ./build/debug/dauercollect_app
 ```
 
-Com sanitizers:
+Contra um broker de verdade, com fila em disco e barramento CAN:
 
 ```bash
-cmake --preset debug-asan
-cmake --build --preset debug-asan
-ctest --preset debug-asan
+./build/debug/dauercollect_app \
+  --source socketcan --can-interface can0 \
+  --fleet fazenda-norte --equipment colheitadeira-01 \
+  --journal /var/lib/dauercollect/queue.journal \
+  --broker-host broker.exemplo.com
 ```
 
-Rotina antes de fechar uma mudanca:
+`--help` lista todas as opcoes com seus padroes.
+
+### Bancada completa sem hardware
 
 ```bash
-cmake --build --preset debug
-ctest --preset debug
-cmake --build build/debug --target check-format
-cmake --build build/debug --target tidy
+sudo scripts/vcan-demo.sh setup   # cria vcan0 (uma vez por boot)
+scripts/vcan-demo.sh run          # broker em container, quadros J1939 reais, coleta
+scripts/vcan-demo.sh offline      # broker cai no meio; o backlog escoa quando ele volta
 ```
+
+O modo `offline` e a demonstracao que importa: o broker sai do ar, a fila cresce em
+disco, o processo continua coletando, e quando a rede volta o backlog escoa **em ordem**,
+sem perda.
+
+Para verificar so o uplink contra um broker existente:
+
+```bash
+scripts/mqtt-e2e-check.sh 127.0.0.1 1883
+```
+
+### Como servico
+
+[`packaging/dauercollect.service`](packaging/dauercollect.service) traz a unidade systemd,
+com `Restart=always`, `StateDirectory` e endurecimento (`DynamicUser`, `ProtectSystem`,
+filtro de chamadas de sistema). O log sai em stderr com prefixo de prioridade, entao
+`journalctl -u dauercollect -p warning` funciona sem nenhuma biblioteca de log.
+
+## Testes
+
+```bash
+ctest --preset debug              # tudo
+ctest --preset debug -L unit      # so as suites de unidade
+ctest --preset debug -L integration  # so o teste de queda
+```
+
+O teste de durabilidade (`crash_safety_tests`) cria um processo que grava no journal,
+mata com `SIGKILL` no meio da gravacao em quatro pontos diferentes e verifica que toda
+leitura ja confirmada volta do disco, na ordem e com o mesmo conteudo. Ele roda na CI,
+inclusive sob sanitizers.
+
+### Versao das ferramentas estaticas
+
+`clang-format` 18 quebra trailing return type de um jeito e 19+ de outro, entao o mesmo
+arquivo passa numa maquina e reprova em outra. O `clang-tidy` roda com
+`WarningsAsErrors` ligado e ganha checks a cada versao, com o mesmo efeito. A CI fixa as
+duas versoes (ver `.github/workflows/ci.yml`); localmente, use a mesma serie maior:
+
+```bash
+sudo apt-get install -y clang-format clang-tidy   # se o distro ja tiver 19+
+```
+
+Quando o distro for mais velho, a alternativa exata sao os wheels do PyPI, que e o que a
+CI usa:
+
+```bash
+python3 -m venv ~/.static-tools
+~/.static-tools/bin/pip install clang-format==21.1.8 clang-tidy==21.1.6
+export PATH="$HOME/.static-tools/bin:$PATH"
+```
+
+Sem essas ferramentas no PATH o projeto ainda compila e testa; os alvos `format`,
+`check-format` e `tidy` passam a falhar com uma mensagem dizendo o que instalar, em vez
+de sumirem em silencio.
 
 ## IDE
 

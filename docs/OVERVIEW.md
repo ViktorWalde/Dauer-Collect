@@ -20,12 +20,14 @@ Essas partes instaveis entram por portas (interfaces) e adaptadores.
 | Ferramenta | Papel |
 |---|---|
 | C++23 | linguagem; tipos fortes, `std::chrono`, `std::format`, `std::optional` |
-| CMake + Ninja | build e presets (`debug`, `debug-asan`, `debug-tidy`, `release`) |
+| CMake + Ninja | build e presets (`debug`, `debug-clang`, `debug-asan`, `debug-tidy`, `release`) |
 | CTest | execucao de testes por terminal |
-| clang-format | formatacao unica (estilo LLVM adaptado, coluna 100) |
-| clang-tidy | analise estatica ampla (bugprone, cert, cppcoreguidelines, modernize...) |
+| clang-format | formatacao unica (estilo LLVM adaptado, coluna 100); versao fixada |
+| clang-tidy | analise estatica ampla, com aviso tratado como erro; versao fixada |
 | clangd | analise ao vivo no editor; include-cleaner estrito (IWYU) |
 | sanitizers | preset `debug-asan` para erros de memoria/UB em runtime |
+| GitHub Actions | mesma rotina em gcc e clang, mais sanitizers, portoes estaticos e broker real |
+| systemd | servico com reinicio automatico, `StateDirectory` e endurecimento |
 
 Filosofia de build: warning e erro (`-Werror`) e a analise e rigida por padrao. O objetivo
 e que "compila" signifique "sem divida de qualidade". A fonte da verdade e o terminal, nao
@@ -36,13 +38,20 @@ uma IDE especifica.
 ```text
 apps/                          composicao da aplicacao (executavel)
 include/dauercollect/          headers publicos, por camada
-  acquisition/                   porta ReadingSource
-  domain/                        Equipment, Spn, Reading
-  queue/                         porta ReadingQueue
-  uplink/                        porta ReadingPublisher
-src/domain/                    implementacao do dominio
-tests/                         testes via CTest (harness proprio, sem framework externo)
+  acquisition/                   porta ReadingSource, J1939, fontes CAN e simulada
+  app/                           Collector (caso de uso) e Config
+  domain/                        Equipment, Spn, Reading, Timestamp, SequenceGenerator
+  platform/                      log, sinais, CRC32, leitura de numero, erro POSIX
+  queue/                         porta ReadingQueue, fila em memoria e journal
+  serialization/                 JSON do payload e do registro de fila
+  uplink/                        porta ReadingPublisher, codec MQTT e publicador
+src/                           implementacao, espelhando include/
+tests/                         uma suite por camada, via CTest
+  support/                       harness proprio, fixtures e diretorio temporario
+scripts/                       demonstracao com vcan, verificacao ponta a ponta
+packaging/                     unidade systemd
 docs/                          documentacao publica (esta pasta)
+.github/workflows/             CI
 CMakeLists.txt, CMakePresets.json
 .clang-format, .clang-tidy, .clangd, .editorconfig
 ```
@@ -52,7 +61,7 @@ declara algo em `dauercollect::uplink`.
 
 ## Modelo de dominio
 
-Tres tipos pequenos e explicitos, todos imutaveis ou de identidade forte:
+Tipos pequenos e explicitos, todos imutaveis ou de identidade forte:
 
 ```mermaid
 classDiagram
@@ -82,12 +91,21 @@ classDiagram
     Reading o-- Spn : contem
 ```
 
-- `Equipment`: identidade (frota + equipamento). Valida na construcao: partes nao vazias,
-  em branco, nem com `/` (separador de topico). Dado invalido lanca `std::invalid_argument`.
+- `Equipment`: identidade (frota + equipamento). Valida na construcao com lista branca de
+  caracteres (`[A-Za-z0-9._-]`). Dado invalido lanca `std::invalid_argument`. A lista
+  branca, e nao uma lista de proibidos, porque `/` quebra o topico, `+` e `#` sao curingas
+  de assinatura MQTT, e aspas ou byte de controle exigiriam escape no JSON -- tres
+  problemas resolvidos por uma unica regra na fronteira.
 - `Spn`: identidade forte de um parametro J1939 (Suspect Parameter Number). Impede trocar um
   SPN por um inteiro qualquer.
 - `Reading`: leitura imutavel (equipamento, SPN, valor bruto, timestamp de aquisicao,
   sequencia). O valor bruto nao recebe escala; o timestamp nao e recalculado.
+- `Timestamp`: apelido de dominio para o instante de aquisicao, com `format_iso8601_utc` e
+  `parse_iso8601_utc`. A ida e volta existe para a fila duravel: reiniciar o processo
+  significa reconstruir leituras a partir do disco, e um timestamp que nao volta identico
+  faria a releitura mentir sobre quando a maquina mediu.
+- `SequenceGenerator`: numeracao monotonica por equipamento, com `observe()` para elevar a
+  marca d'agua a partir do que a fila recuperou.
 
 ## Portas e adaptadores
 
@@ -97,7 +115,7 @@ na borda. Dependencias apontam para dentro (Inversao de Dependencia).
 ```mermaid
 flowchart LR
     CAN[SocketCAN / J1939]
-    Sim[Simulador]
+    Sim[Fonte simulada]
     Store[(Fila duravel)]
     Broker[MQTT broker]
 
@@ -116,10 +134,13 @@ flowchart LR
 ```
 
 - `ReadingSource`: entrega a proxima leitura, se houver (`std::optional<Reading>`).
+  Implementada por `SocketCanReadingSource` (socket CAN cru, nao bloqueante) e
+  `SimulatedReadingSource` (quadros fixos, deterministica).
 - `ReadingQueue`: guarda pendentes; separa `peek` (ver) de `ack` (remover). E a fonte de
-  verdade do que falta publicar.
+  verdade do que falta publicar. Implementada por `InMemoryReadingQueue` e
+  `JournalReadingQueue`.
 - `ReadingPublisher`: tenta publicar e diz se conseguiu (`bool`). Broker offline vira
-  falha, nunca queda de processo.
+  falha, nunca queda de processo. Implementada por `MqttReadingPublisher`.
 
 As portas sao classes base polimorficas com copia/move deletadas (evita slicing) e
 destrutor virtual.
@@ -133,25 +154,67 @@ sequencia em [ARCHITECTURE.md](ARCHITECTURE.md).
 Contrato MQTT: topico `dauer/{fleet}/{equipment}`, QoS 1, payload JSON com `spn`,
 `raw_value`, `timestamp` (ISO 8601 UTC, milissegundos) e `sequence`.
 
+## Duas dependencias que este projeto escolheu nao ter
+
+**Stack `can-j1939` do kernel.** Resolveria transporte multi-quadro e enderecamento, que
+um coletor de PGN de difusao de 8 bytes nao usa. Em troca, esconderia a conversao do
+identificador de 29 bits em PGN e a extracao dos SPN -- justamente o que ha de
+demonstravel aqui. `acquisition/j1939.hpp` faz isso em codigo puro, sem socket, e por isso
+a decodificacao inteira e testavel sem interface de rede e sem privilegio.
+
+**Biblioteca de MQTT.** Um coletor so publica: nao assina topico, nao recebe mensagem.
+Isso reduz o protocolo necessario a CONNECT, PUBLISH, PUBACK, PINGREQ e DISCONNECT.
+`uplink/mqtt_codec.hpp` monta e le esses pacotes byte a byte, sem socket, e
+`MqttReadingPublisher` cuida so do transporte. O risco dessa escolha -- interpretar a
+especificacao errado e ter testes que concordam com o proprio erro -- e coberto por um job
+de CI que publica contra um Mosquitto de verdade.
+
+O build continua sem nenhuma dependencia externa: `cmake --workflow --preset debug` numa
+maquina limpa com compilador e Ninja compila, testa e roda tudo.
+
 ## Build, testes e qualidade
 
 ```bash
-cmake --preset debug
-cmake --build --preset debug
-ctest --preset debug
+# configure + build + testes
+cmake --workflow --preset debug
 ./build/debug/dauercollect_app
 
 # com sanitizers
-cmake --preset debug-asan && cmake --build --preset debug-asan && ctest --preset debug-asan
+cmake --workflow --preset debug-asan
 
-# portoes de qualidade
-cmake --build build/debug --target check-format
-cmake --build build/debug --target tidy
+# tudo, incluindo os portoes estaticos
+cmake --workflow --preset gates
 ```
 
 Considera-se "pronto" quando build (`-Werror`), testes, `check-format` e `tidy` passam, e o
 editor (clangd) nao acusa include faltando/sobrando. Testes sao deterministicos: usam
 timestamps fixos, nunca `now()`, e nao dependem de hardware real.
+
+As suites sao separadas por camada (`domain`, `serialization`, `queue`, `acquisition`,
+`uplink`, `app`), uma por executavel: a falha aponta a camada antes de alguem abrir a
+saida, e `ctest -L` roda so o que interessa durante o desenvolvimento. Fora delas ha um
+teste com rotulo proprio, `crash_safety_tests`, que cria um processo, mata com `SIGKILL`
+no meio da gravacao em quatro pontos diferentes e verifica que toda leitura ja confirmada
+volta do disco, na ordem e com o mesmo conteudo. Ele prova a durabilidade contra queda do
+processo; o `fsync` estende a garantia para queda de energia, que nenhum teste em software
+consegue simular.
+
+Tres decisoes fazem esses portoes reprovarem de verdade, em vez de so parecerem rigorosos:
+
+- `clang-tidy` roda com `WarningsAsErrors: '*'`, e o `HeaderFilterRegex` casa caminho
+  absoluto — com a regex ancorada em `^include/`, todo aviso dentro dos headers era
+  descartado em silencio;
+- o preset com sanitizers usa `-fno-sanitize-recover=all`, porque por padrao o UBSan
+  imprime o diagnostico e deixa o processo terminar com codigo 0, e o CTest reportaria
+  PASS mesmo tendo detectado comportamento indefinido;
+- `clang-format` e `clang-tidy` tem versao fixa na CI, senao o mesmo arquivo passa numa
+  maquina e reprova em outra.
+
+O harness de teste (`tests/support/test_harness.hpp`) e proprio e cabe em uma tela. Ele
+roda todos os casos mesmo depois de uma falha, reporta cada violacao com arquivo e linha
+(`std::source_location`), transforma excecao vazada em falha do caso e devolve o codigo de
+saida pelo `return` do `main` — nunca por `std::exit`, para que destrutores rodem e o
+preset com sanitizers analise um encerramento normal.
 
 ## Convencoes de codigo
 
@@ -174,7 +237,11 @@ timestamps fixos, nunca `now()`, e nao dependem de hardware real.
 
 ## Estado e proximos passos
 
-Prontos: fundacao CMake/C++ rigorosa, dominio (`Equipment`, `Spn`, `Reading`) com testes,
-e as tres portas. A seguir, em ordem: timestamp UTC -> serializacao JSON -> sequencia por
-equipamento -> fila em memoria -> caso de uso do pipeline -> fila duravel -> aquisicao
-simulada -> SocketCAN/J1939 -> MQTT -> observabilidade e systemd.
+**V1.0 (MVP) fechada.** O caminho completo funciona: SocketCAN/J1939 -> fila duravel ->
+MQTT QoS 1, com log para journald, tratamento de sinais e unidade systemd. A CI cobre gcc,
+clang, sanitizers, os dois portoes estaticos, o teste de queda com `SIGKILL` e a publicacao
+contra um broker real.
+
+A seguir, em ordem de valor: consumidor MQTT em Go (exercita o contrato do outro lado);
+varios equipamentos por processo, com uma fila por identidade; metricas e observabilidade;
+DauerSim como fonte de quadros mais realista.

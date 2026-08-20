@@ -11,14 +11,15 @@ e adaptadores.
 
 ```mermaid
 flowchart LR
-  Machine[Maquina CAN/J1939] --> Source[Adaptador SocketCAN]
-  Sim[Simulador] --> SourcePort[ReadingSource]
+  Machine[Maquina CAN/J1939] --> Source[SocketCanReadingSource]
+  Sim[SimulatedReadingSource] --> SourcePort[ReadingSource]
   Source --> SourcePort
-  SourcePort --> App[Aplicacao]
+  SourcePort --> App[Collector]
   App --> QueuePort[ReadingQueue]
-  QueuePort --> Store[(Fila duravel)]
+  QueuePort --> Store[(JournalReadingQueue)]
   App --> PubPort[ReadingPublisher]
-  PubPort --> Mqtt[MQTT broker]
+  PubPort --> Mqtt[MqttReadingPublisher]
+  Mqtt --> Broker[MQTT broker]
 ```
 
 ## Camadas
@@ -31,55 +32,137 @@ Tipos atuais:
 - `Spn`: identifica o parametro J1939.
 - `Reading`: leitura imutavel com equipamento, SPN, valor bruto, timestamp de
   aquisicao e sequencia.
+- `Timestamp`: instante de aquisicao, com formatacao e leitura em ISO 8601 UTC.
+- `SequenceGenerator`: numeracao monotonica, independente por equipamento.
 
 Regras do dominio:
 
 - nao depende de Linux, MQTT, arquivo, thread ou JSON;
 - valor bruto nao recebe escala ou offset;
 - timestamp nao e recalculado depois da aquisicao;
-- identidade usada em topico nao pode conter `/`.
+- identidade usa apenas `[A-Za-z0-9._-]`, por causa do topico MQTT e do JSON.
+
+A restricao de alfabeto em `Equipment` resolve tres problemas de uma vez: `/` quebraria
+a hierarquia do topico, `+` e `#` transformariam a publicacao em curinga de assinatura, e
+aspas ou caractere de controle exigiriam escape em toda camada que tocasse o nome.
+Validar na fronteira do dominio dispensa escape repetido nas camadas de cima.
 
 ### Application
 
-Coordena o fluxo sem conhecer implementacao concreta:
+`Collector` coordena o fluxo sem conhecer implementacao concreta:
 
 - recebe leituras por `ReadingSource`;
 - grava em `ReadingQueue`;
 - publica por `ReadingPublisher`;
 - so confirma a fila depois que a publicacao for confirmada.
 
+`Config` interpreta a linha de comando e devolve erro em vez de lancar: argumento errado e
+uso incorreto, e a resposta util e uma mensagem, nao um `std::terminate`.
+
 ### Adapters
 
 Ficam nas bordas:
 
-- SocketCAN/J1939;
-- simulador deterministico;
-- fila em arquivo ou SQLite;
-- MQTT;
-- systemd, logs e metricas.
+- `SocketCanReadingSource` -- socket `AF_CAN`/`CAN_RAW`, nao bloqueante;
+- `SimulatedReadingSource` -- quadros fixos, deterministica nos testes;
+- `JournalReadingQueue` -- arquivo append-only com CRC e compactacao;
+- `MqttReadingPublisher` -- MQTT 3.1.1 QoS 1 sobre TCP;
+- `platform` -- log para journald, tratamento de sinais, CRC32.
 
 ## Fluxo Esperado
 
 ```mermaid
 sequenceDiagram
   participant Source as ReadingSource
-  participant App as Aplicacao
+  participant App as Collector
   participant Queue as ReadingQueue
   participant Pub as ReadingPublisher
   participant Broker as MQTT broker
 
   Source->>App: Reading
   App->>Queue: push(reading)
+  Note over Queue: grava + fsync antes de aceitar
   App->>Queue: peek()
   Queue-->>App: Reading pendente
   App->>Pub: publish(reading)
-  Pub->>Broker: publish QoS 1
-  Broker-->>Pub: ack
+  Pub->>Broker: PUBLISH QoS 1
+  Broker-->>Pub: PUBACK
   Pub-->>App: sucesso
   App->>Queue: ack(reading)
 ```
 
-## Contrato MQTT Inicial
+Falha de publicacao **interrompe** o escoamento do ciclo em vez de pular para a proxima
+leitura. Seguir em frente entregaria fora de ordem e, com o broker fora do ar, gastaria um
+timeout de rede por leitura da fila inteira a cada ciclo. Parar na primeira falha preserva
+a ordem por equipamento e transforma queda de rede em fila que cresce.
+
+## Decodificacao J1939
+
+O identificador de 29 bits e separado assim:
+
+```text
+ 28..26   25    24    23..16    15..8     7..0
+priority  EDP   DP   PDU Format PDU Spec  Source Address
+```
+
+O PGN e montado como `(EDP << 17) | (DP << 16) | (PF << 8) | PS`, com uma excecao que
+engana quem le a especificacao rapido: quando `PF < 240` o quadro e enderecado (PDU1) e o
+byte `PS` e o **destino**, nao parte do PGN. Incluir o destino no PGN faria cada par de
+nos parecer um grupo de parametros diferente, e nenhuma tabela casaria.
+
+PGN suportados na V1.0, todos de difusao e com SPN alinhado a byte:
+
+| PGN | Nome | SPN extraidos |
+|-----|------|---------------|
+| 61444 | EEC1 | 513 (torque atual), 190 (rotacao, 2 bytes) |
+| 65262 | ET1 | 110 (arrefecimento), 174 (temperatura do combustivel) |
+| 65263 | EFL/P1 | 98 (nivel de oleo), 100 (pressao de oleo) |
+| 65266 | LFE | 183 (consumo, 2 bytes) |
+| 65276 | DD | 96 (nivel do tanque) |
+
+Campos multibyte sao lidos em little-endian. O byte mais significativo igual a `0xFF`
+significa "parametro nao disponivel" e `0xFE` significa "erro do sensor"; nos dois casos o
+campo e descartado em vez de virar medida. Publicar esses codigos mandaria 255 graus de
+temperatura para o broker toda vez que um sensor faltasse.
+
+## Fila Duravel
+
+Arquivo de texto append-only, uma linha por operacao:
+
+```text
+P <crc32 em 8 digitos hex> <registro JSON>
+A
+```
+
+`P` enfileira uma leitura; `A` confirma que a primeira pendente saiu. A marca de
+confirmacao nao carrega qual leitura foi confirmada porque nao precisa: o contrato da
+porta so permite confirmar a leitura devolvida por `peek()`, que e sempre a primeira.
+
+Quatro decisoes sustentam a garantia de durabilidade:
+
+1. **Append-only.** Gravar sempre no fim transforma "atualizar a fila" em uma escrita
+   sequencial. Uma estrutura atualizada no lugar precisaria de escrita atomica de varios
+   setores para nao ficar inconsistente numa queda; um append so pode terminar completo ou
+   truncado, e truncado e detectavel pela falta do fim de linha.
+2. **CRC por registro.** Escrita completa nao e o mesmo que escrita integra: cartao SD e
+   eMMC devolvem setor meio gravado depois de queda de energia. Sem CRC, uma linha
+   corrompida que por acaso continuasse sendo JSON valido viraria uma leitura
+   silenciosamente errada.
+3. **Recuperacao com corte.** Na abertura, o replay para na primeira linha invalida e o
+   arquivo e truncado ali. Sem o corte, o proximo append ficaria depois de uma linha
+   quebrada e toda abertura futura pararia no mesmo ponto, descartando tudo o que foi
+   gravado depois da queda.
+4. **Compactacao atomica.** Passado o limite de confirmacoes acumuladas, o arquivo e
+   reescrito so com o que esta pendente, em arquivo temporario, com `fsync` antes do
+   `rename` e `fsync` do diretorio depois. Ou o arquivo novo aparece inteiro, ou o antigo
+   continua valendo.
+
+Consequencia aceita: `push` gravado e `ack` gravado sao pontos distintos, entao uma queda
+entre publicar e confirmar reapresenta a leitura. Isso e a entrega ao-menos-uma-vez do
+contrato -- duplicata e resolvida por sequencia no consumidor, enquanto perda nao teria
+conserto.
+
+## Contrato MQTT
 
 Topico:
 
@@ -87,16 +170,23 @@ Topico:
 dauer/{fleet}/{equipment}
 ```
 
-Payload planejado:
+Payload:
 
 ```json
 {
   "spn": 190,
-  "raw_value": 1234,
+  "raw_value": 12000,
   "timestamp": "2026-07-07T12:34:56.789Z",
   "sequence": 42
 }
 ```
+
+A identidade fica so no topico, e nao no corpo: repeti-la criaria duas fontes de verdade
+que podem divergir. QoS 1 e o unico nivel coerente com o resto do desenho -- QoS 0 nao
+confirma nada, e sem confirmacao o `ack` da fila nao teria em que se basear; QoS 2
+acrescentaria duas viagens de rede para eliminar duplicata que a sequencia ja resolve.
+`RETAIN` fica desligado: em telemetria, mensagem retida vira dado velho servido como se
+fosse atual.
 
 ## Invariantes
 
@@ -104,18 +194,21 @@ Payload planejado:
 2. Fila duravel e a fonte de verdade do que ainda falta publicar.
 3. `ack` da fila so acontece depois de confirmacao de publicacao.
 4. Broker offline aumenta fila, nao derruba o processo.
-5. Falha de um equipamento nao para os demais.
+5. Sequencia por equipamento nunca retrocede, nem depois de reinicio.
 6. Build e testes devem funcionar por terminal.
+
+O invariante 5 depende de um passo facil de esquecer: ao abrir a fila duravel, as leituras
+recuperadas passam pelo `SequenceGenerator` antes de qualquer leitura nova ser aceita. Sem
+isso, o processo reiniciado emitiria sequencia 1 de novo, e o consumidor descartaria dado
+novo achando que era repeticao -- perda causada justamente pelo mecanismo que existe para
+evitar perda.
 
 ## Proxima Direcao
 
-A ordem mais segura continua:
+Fechada a V1.0, a ordem util e:
 
-1. serializacao JSON de `Reading`;
-2. fila em memoria;
-3. caso de uso ligando fonte, fila e publicador;
-4. fila duravel;
-5. simulador;
-6. SocketCAN com `vcan`;
-7. MQTT;
-8. systemd, logs e metricas.
+1. consumidor MQTT em Go, que exercita o contrato do outro lado e cobre a area de
+   backend/distribuidos;
+2. varios equipamentos por processo, com uma fila por identidade;
+3. metricas e observabilidade;
+4. DauerSim como fonte de quadros mais realista.

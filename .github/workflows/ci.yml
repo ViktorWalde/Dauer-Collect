@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Push novo na mesma ref cancela a execucao anterior: o resultado que importa e o do
+# ultimo commit, e fila de execucao velha so atrasa o feedback.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Versoes fixas de proposito, e nao as do distro.
+  #
+  # clang-format 18 quebra trailing return type de um jeito e 19+ de outro: sem fixar, o
+  # mesmo arquivo passa numa maquina e reprova em outra, e o portao vira ruido. O
+  # clang-tidy roda com WarningsAsErrors ligado e ganha checks novos a cada versao, entao
+  # sem pino uma atualizacao da ferramenta reprova codigo que ninguem tocou.
+  #
+  # Ambos vem de wheel do PyPI justamente para nao depender do que o Ubuntu do runner
+  # empacota. Ao subir de versao aqui, subir tambem no README e reformatar o repo.
+  CLANG_FORMAT_VERSION: 21.1.8
+  CLANG_TIDY_VERSION: 21.1.6
+
+jobs:
+  build-test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc / debug
+            workflow: debug
+          - name: clang / debug
+            workflow: debug-clang
+          - name: gcc / release
+            workflow: release
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14 libstdc++-14-dev clang
+          # O CMakeLists descobre a instalacao de GCC perguntando ao `g++`, e e dela que
+          # o clang tira headers e libstdc++. Apontar `g++` para a 14 mantem os dois
+          # compiladores sobre a mesma stdlib, senao o job clang testaria outra.
+          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+
+      - name: Configure, build e testes
+        run: cmake --workflow --preset ${{ matrix.workflow }}
+
+  sanitizers:
+    name: address + undefined sanitizer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14 libstdc++-14-dev clang
+          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+
+      - name: Configure, build e testes sob sanitizers
+        run: cmake --workflow --preset debug-asan
+
+  mqtt-end-to-end:
+    name: uplink contra broker MQTT real
+    runs-on: ubuntu-24.04
+
+    # O cliente MQTT deste projeto e escrito a mao sobre socket. Os testes de unidade
+    # provam que os bytes seguem a especificacao *como este projeto a leu*; so um broker
+    # de verdade prova que a leitura estava certa. Por isso o Mosquitto sobe como servico
+    # do job em vez de ser simulado.
+    services:
+      mosquitto:
+        image: eclipse-mosquitto:2
+        ports:
+          - 1883:1883
+        options: >-
+          --health-cmd "mosquitto_sub -h 127.0.0.1 -t health -C 1 -W 1 || true"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala toolchain e cliente MQTT
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14 libstdc++-14-dev mosquitto-clients
+          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+
+      # A imagem oficial do Mosquitto 2 so aceita conexao anonima de fora com
+      # configuracao explicita; o `services:` do Actions nao monta arquivo, entao a
+      # configuracao entra por aqui, no container ja em execucao.
+      - name: Libera acesso anonimo no broker
+        run: |
+          container=$(docker ps --filter "ancestor=eclipse-mosquitto:2" --format "{{.ID}}")
+          docker exec "$container" sh -c \
+            'printf "listener 1883\nallow_anonymous true\n" > /mosquitto/config/mosquitto.conf'
+          docker restart "$container"
+          for _ in $(seq 1 30); do
+            mosquitto_pub -h 127.0.0.1 -t health -m ok && break
+            sleep 1
+          done
+
+      - name: Build
+        run: |
+          cmake --preset debug
+          cmake --build --preset debug
+
+      - name: Publica de ponta a ponta e confere o contrato
+        run: ./scripts/mqtt-e2e-check.sh 127.0.0.1 1883
+
+  static-gates:
+    name: portoes estaticos (clang-format + clang-tidy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-14 libstdc++-14-dev
+          sudo update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100
+
+      - name: Instala clang-format e clang-tidy em versao fixa
+        run: |
+          python3 -m venv "${HOME}/.static-tools"
+          "${HOME}/.static-tools/bin/pip" install --quiet \
+            "clang-format==${CLANG_FORMAT_VERSION}" \
+            "clang-tidy==${CLANG_TIDY_VERSION}"
+          echo "${HOME}/.static-tools/bin" >> "${GITHUB_PATH}"
+
+      - name: Configure
+        run: cmake --preset debug
+
+      - name: check-format e tidy
+        run: cmake --build --preset debug-gates
