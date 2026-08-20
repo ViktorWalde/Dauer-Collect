@@ -104,6 +104,7 @@ set(
   src/queue/in_memory_reading_queue.cpp
   src/queue/journal_reading_queue.cpp
   src/serialization/reading_json.cpp
+  src/uplink/mqtt_codec.cpp
 )
 
 set(
@@ -124,6 +125,7 @@ set(
   include/dauercollect/queue/journal_reading_queue.hpp
   include/dauercollect/queue/reading_queue.hpp
   include/dauercollect/serialization/reading_json.hpp
+  include/dauercollect/uplink/mqtt_codec.hpp
   include/dauercollect/uplink/reading_publisher.hpp
 )
 
@@ -143,6 +145,7 @@ set(
   serialization
   queue
   acquisition
+  uplink
   app
 )
 
