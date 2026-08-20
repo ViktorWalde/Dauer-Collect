@@ -146,6 +146,20 @@ Requisitos:
 - compilador C++23
 - clang-format e clang-tidy 19 ou mais novo, para os portoes estaticos
 
+Nenhuma dependencia externa: o build nao baixa nada. O cliente MQTT e a
+decodificacao J1939 sao deste repositorio, nao de biblioteca de terceiro.
+
+Debian 13 (trixie) ja traz tudo em versao suficiente -- GCC 14, clang 19 e CMake 3.31:
+
+```bash
+sudo apt install build-essential cmake ninja-build clang clang-format clang-tidy
+sudo apt install can-utils mosquitto-clients   # so para a bancada de scripts/
+```
+
+A configuracao mais antiga verificada e GCC 14 / clang 18, que e o que a CI roda. Em
+Ubuntu 24.04 o `g++` padrao e a 13 e nao foi testado; instale `g++-14` e aponte a
+alternativa, como a CI faz.
+
 Configure, build e teste em um comando (workflow preset):
 
 ```bash
