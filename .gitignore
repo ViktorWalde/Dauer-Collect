@@ -28,6 +28,10 @@
 .directory
 Thumbs.db
 
+# Fila duravel gerada em execucao (inclusive o temporario da compactacao)
+*.journal
+*.journal.compact
+
 # Logs, dumps e temporarios
 *.log
 core

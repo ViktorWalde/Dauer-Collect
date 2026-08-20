@@ -97,6 +97,8 @@ set(
   src/domain/timestamp.cpp
   src/platform/crc32.cpp
   src/platform/number_scanning.cpp
+  src/queue/in_memory_reading_queue.cpp
+  src/queue/journal_reading_queue.cpp
   src/serialization/reading_json.cpp
 )
 
@@ -110,6 +112,8 @@ set(
   include/dauercollect/domain/timestamp.hpp
   include/dauercollect/platform/crc32.hpp
   include/dauercollect/platform/number_scanning.hpp
+  include/dauercollect/queue/in_memory_reading_queue.hpp
+  include/dauercollect/queue/journal_reading_queue.hpp
   include/dauercollect/queue/reading_queue.hpp
   include/dauercollect/serialization/reading_json.hpp
   include/dauercollect/uplink/reading_publisher.hpp
@@ -129,6 +133,7 @@ set(
   DAUERCOLLECT_TEST_SUITES
   domain
   serialization
+  queue
 )
 
 
@@ -141,6 +146,7 @@ set(
   DAUERCOLLECT_TEST_HEADERS
   tests/support/test_harness.hpp
   tests/support/reading_fixtures.hpp
+  tests/support/temporary_directory.hpp
 )
 
 set(
