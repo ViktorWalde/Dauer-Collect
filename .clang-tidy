@@ -23,15 +23,28 @@ Checks: >
   -readability-function-cognitive-complexity,
   -readability-identifier-length,
   -readability-magic-numbers
-WarningsAsErrors: ''
-HeaderFilterRegex: '^(include|src|apps|tests)/'
+
+# Aviso do clang-tidy e erro, igual a -Werror na compilacao: o portao so vale se
+# reprovar. Exige versao fixa da ferramenta na CI, senao um check novo de uma versao
+# futura reprova codigo que nao mudou.
+WarningsAsErrors: '*'
+
+# A regex e casada contra o caminho do header como o compilador o resolve, que aqui e
+# absoluto (/home/.../include/...). Uma regex ancorada em '^include/' nunca casaria, e o
+# efeito seria silencioso: todo aviso dentro de include/ some sem ninguem perceber. O
+# '(^|/)' aceita tanto caminho relativo quanto absoluto.
+HeaderFilterRegex: '(^|/)(include|src|apps|tests)/'
 FormatStyle: file
 CheckOptions:
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypedefCase: CamelCase
   readability-identifier-naming.FunctionCase: lower_case
   readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.ParameterCase: lower_case
+  readability-identifier-naming.PrivateMemberCase: lower_case
   readability-identifier-naming.PrivateMemberSuffix: _
   readability-identifier-naming.ConstantCase: lower_case
   readability-identifier-naming.EnumCase: CamelCase

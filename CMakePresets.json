@@ -7,22 +7,37 @@
   },
   "configurePresets": [
     {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Debug rigoroso",
-      "generator": "Ninja",
+      "inherits": "base",
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "debug-clang",
+      "displayName": "Debug rigoroso com clang",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/debug-clang",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
       }
     },
     {
       "name": "debug-asan",
       "displayName": "Debug com sanitizers",
-      "inherits": "debug",
+      "inherits": "debug-clang",
       "binaryDir": "${sourceDir}/build/debug-asan",
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "clang++",
         "DAUERCOLLECT_ENABLE_SANITIZERS": "ON"
       }
     },
@@ -38,7 +53,7 @@
     {
       "name": "release",
       "displayName": "Release rigoroso",
-      "inherits": "debug",
+      "inherits": "base",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
@@ -49,6 +64,16 @@
     {
       "name": "debug",
       "configurePreset": "debug"
+    },
+    {
+      "name": "debug-gates",
+      "displayName": "Portoes estaticos (check-format + tidy)",
+      "configurePreset": "debug",
+      "targets": ["gates"]
+    },
+    {
+      "name": "debug-clang",
+      "configurePreset": "debug-clang"
     },
     {
       "name": "debug-asan",
@@ -72,11 +97,15 @@
       }
     },
     {
+      "name": "debug-clang",
+      "configurePreset": "debug-clang",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "debug-asan",
       "configurePreset": "debug-asan",
-      "environment": {
-        "LSAN_OPTIONS": "detect_leaks=0"
-      },
       "output": {
         "outputOnFailure": true
       }
@@ -87,6 +116,61 @@
       "output": {
         "outputOnFailure": true
       }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "debug",
+      "displayName": "Configure, build e teste no preset debug",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" }
+      ]
+    },
+    {
+      "name": "debug-clang",
+      "displayName": "Mesma coisa com clang, para pegar divergencia de compilador",
+      "steps": [
+        { "type": "configure", "name": "debug-clang" },
+        { "type": "build", "name": "debug-clang" },
+        { "type": "test", "name": "debug-clang" }
+      ]
+    },
+    {
+      "name": "debug-asan",
+      "displayName": "Configure, build e teste sob address/undefined sanitizer",
+      "steps": [
+        { "type": "configure", "name": "debug-asan" },
+        { "type": "build", "name": "debug-asan" },
+        { "type": "test", "name": "debug-asan" }
+      ]
+    },
+    {
+      "name": "release",
+      "displayName": "Configure, build e teste em Release",
+      "steps": [
+        { "type": "configure", "name": "release" },
+        { "type": "build", "name": "release" },
+        { "type": "test", "name": "release" }
+      ]
+    },
+    {
+      "name": "gates",
+      "displayName": "Rotina completa de fechar mudanca: build, testes e portoes estaticos",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" },
+        { "type": "build", "name": "debug-gates" }
+      ]
     }
   ]
 }

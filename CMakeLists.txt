@@ -1,5 +1,56 @@
 cmake_minimum_required(VERSION 3.25)
 
+# Descobre o diretorio da instalacao de GCC que fornece a libstdc++ deste build.
+#
+# clang, clang-tidy e clangd nao trazem headers de C++ nem libstdc++ proprios: usam os da
+# instalacao de GCC de maior versao que encontrarem. Quando existe um diretorio de GCC mais
+# novo sem libstdc++ (ex.: libgcc-N-dev ou gfortran-N instalados sem libstdc++-N-dev), eles
+# selecionam essa versao e falham em achar tanto os headers quanto -lstdc++. Passar
+# --gcc-install-dir explicitamente alinha as ferramentas clang ao mesmo GCC que compila o
+# projeto, em vez de fixar um caminho na mao.
+#
+# A pergunta vai sempre ao g++, nunca ao compilador do build: clang++ responderia com a
+# instalacao que ele proprio escolheu errado, que e justamente o que se quer corrigir.
+#
+# Tudo isto roda antes de project() de proposito: o teste de ABI do compilador acontece
+# dentro de project(), e opcao por alvo chegaria tarde demais para ele.
+function(dauercollect_detect_gcc_install_dir out_var)
+  set(${out_var} "" PARENT_SCOPE)
+
+  find_program(DAUERCOLLECT_GXX_EXE NAMES g++)
+  if(NOT DAUERCOLLECT_GXX_EXE)
+    return()
+  endif()
+
+  execute_process(
+    COMMAND ${DAUERCOLLECT_GXX_EXE} -print-libgcc-file-name
+    OUTPUT_VARIABLE libgcc_path
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+    RESULT_VARIABLE query_result
+  )
+
+  if(NOT query_result EQUAL 0 OR NOT EXISTS "${libgcc_path}")
+    return()
+  endif()
+
+  cmake_path(GET libgcc_path PARENT_PATH gcc_install_dir)
+  set(${out_var} "${gcc_install_dir}" PARENT_SCOPE)
+endfunction()
+
+dauercollect_detect_gcc_install_dir(DAUERCOLLECT_GCC_INSTALL_DIR)
+
+set(DAUERCOLLECT_CLANG_GCC_ARG "")
+if(DAUERCOLLECT_GCC_INSTALL_DIR)
+  set(DAUERCOLLECT_CLANG_GCC_ARG "--gcc-install-dir=${DAUERCOLLECT_GCC_INSTALL_DIR}")
+endif()
+
+# Somente o clang aceita a flag; o g++ nao a conhece. O compilador ainda nao foi
+# identificado neste ponto, entao a decisao usa o que o preset ou o ambiente pediu.
+if(DAUERCOLLECT_CLANG_GCC_ARG AND "${CMAKE_CXX_COMPILER}$ENV{CXX}" MATCHES "clang")
+  set(CMAKE_CXX_FLAGS_INIT "${DAUERCOLLECT_CLANG_GCC_ARG}")
+endif()
+
 project(
   DauerCollect
   VERSION 0.1.0
@@ -7,10 +58,35 @@ project(
   LANGUAGES CXX
 )
 
+# Verdadeiro apenas quando este CMakeLists e a raiz do build, e falso quando o projeto e
+# consumido via add_subdirectory/FetchContent. Testes e alvos de ferramenta so fazem
+# sentido no primeiro caso; impo-los a um consumidor seria invasivo.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(DAUERCOLLECT_IS_TOP_LEVEL ON)
+else()
+  set(DAUERCOLLECT_IS_TOP_LEVEL OFF)
+endif()
+
 option(DAUERCOLLECT_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
 option(DAUERCOLLECT_ENABLE_CLANG_TIDY "Run clang-tidy during compilation" OFF)
+option(DAUERCOLLECT_BUILD_TESTS "Build the DauerCollect test suite" ${DAUERCOLLECT_IS_TOP_LEVEL})
+option(DAUERCOLLECT_BUILD_APP "Build the DauerCollect executable" ${DAUERCOLLECT_IS_TOP_LEVEL})
 
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Global, nao por alvo: o clangd precisa de app e testes no compile_commands.json, nao so
+# da biblioteca. Como propriedade de um unico alvo, os demais ficavam de fora do indice
+# sempre que alguem configurasse sem o preset.
+if(DAUERCOLLECT_IS_TOP_LEVEL)
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
+
+if(DAUERCOLLECT_CLANG_GCC_ARG)
+  message(
+    STATUS
+    "Ferramentas clang alinhadas com a instalacao de GCC em ${DAUERCOLLECT_GCC_INSTALL_DIR}"
+  )
+endif()
 
 set(
   DAUERCOLLECT_LIBRARY_SOURCES
@@ -29,14 +105,38 @@ set(
   include/dauercollect/uplink/reading_publisher.hpp
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(DAUERCOLLECT_HAS_LINUX_ADAPTERS ON)
+else()
+  set(DAUERCOLLECT_HAS_LINUX_ADAPTERS OFF)
+endif()
+
 set(DAUERCOLLECT_APP_SOURCES apps/dauercollect.cpp)
-set(DAUERCOLLECT_TEST_SOURCES tests/domain_tests.cpp)
+
+# Um executavel por area, e nao um binario unico: a falha aponta a camada antes de abrir
+# a saida, e `ctest -L` roda so o que interessa durante o desenvolvimento.
+set(
+  DAUERCOLLECT_TEST_SUITES
+  domain
+)
+
+
+set(DAUERCOLLECT_TEST_SOURCES "")
+foreach(suite IN LISTS DAUERCOLLECT_TEST_SUITES)
+  list(APPEND DAUERCOLLECT_TEST_SOURCES tests/${suite}_tests.cpp)
+endforeach()
+
+set(
+  DAUERCOLLECT_TEST_HEADERS
+  tests/support/test_harness.hpp
+)
 
 set(
   DAUERCOLLECT_ALL_CXX_FILES
   ${DAUERCOLLECT_PUBLIC_HEADERS}
   ${DAUERCOLLECT_LIBRARY_SOURCES}
   ${DAUERCOLLECT_APP_SOURCES}
+  ${DAUERCOLLECT_TEST_HEADERS}
   ${DAUERCOLLECT_TEST_SOURCES}
 )
 
@@ -46,6 +146,86 @@ set(
   ${DAUERCOLLECT_APP_SOURCES}
   ${DAUERCOLLECT_TEST_SOURCES}
 )
+
+function(dauercollect_enable_strict_warnings target_name)
+  if(MSVC)
+    target_compile_options(${target_name} PRIVATE /W4 /WX /permissive-)
+    return()
+  endif()
+
+  target_compile_options(
+    ${target_name}
+    PRIVATE
+      -Wall
+      -Wextra
+      -Wpedantic
+      -Wconversion
+      -Wsign-conversion
+      -Wshadow
+      -Wdouble-promotion
+      -Wformat=2
+      -Wundef
+      -Wcast-align
+      -Wcast-qual
+      -Wold-style-cast
+      -Woverloaded-virtual
+      # O nucleo depende de classes base polimorficas (as portas). Estas duas pegam
+      # justamente o erro classico dessa forma: destrutor nao virtual na base e override
+      # esquecido no adaptador, que silenciosamente vira sobrecarga nova.
+      -Wnon-virtual-dtor
+      -Wnull-dereference
+      -Wimplicit-fallthrough
+      -Werror
+  )
+
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+    target_compile_options(
+      ${target_name}
+      PRIVATE
+        -Wduplicated-cond
+        -Wduplicated-branches
+        -Wlogical-op
+        -Wuseless-cast
+        -Wsuggest-override
+    )
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    target_compile_options(
+      ${target_name}
+      PRIVATE
+        -Wextra-semi
+        -Wnewline-eof
+        -Wdocumentation
+        -Winconsistent-missing-override
+    )
+  endif()
+endfunction()
+
+function(dauercollect_enable_sanitizers target_name)
+  if(MSVC)
+    return()
+  endif()
+
+  # -fno-sanitize-recover=all e o que torna o preset um portao de verdade. Por padrao o
+  # UBSan apenas imprime o diagnostico e deixa o processo seguir: o binario termina com
+  # codigo 0 e o `ctest --preset debug-asan` passa mesmo tendo detectado comportamento
+  # indefinido. Com esta flag, a primeira deteccao aborta e o teste reprova.
+  target_compile_options(
+    ${target_name}
+    PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+  )
+  target_link_options(${target_name} PRIVATE -fsanitize=address,undefined)
+endfunction()
+
+# Ponto unico de configuracao de alvo. Antes, warnings e sanitizers eram repetidos alvo a
+# alvo; um alvo novo (adaptador, segundo binario de teste) nascia sem sanitizer se alguem
+# esquecesse de copiar o bloco, e sem aviso nenhum de que ficou de fora.
+function(dauercollect_configure_target target_name)
+  dauercollect_enable_strict_warnings(${target_name})
+
+  if(DAUERCOLLECT_ENABLE_SANITIZERS)
+    dauercollect_enable_sanitizers(${target_name})
+  endif()
+endfunction()
 
 add_library(dauercollect)
 add_library(DauerCollect::dauercollect ALIAS dauercollect)
@@ -61,135 +241,160 @@ target_sources(
 )
 
 target_compile_features(dauercollect PUBLIC cxx_std_23)
-set_target_properties(
-  dauercollect
-  PROPERTIES
-    CXX_EXTENSIONS OFF
-    EXPORT_COMPILE_COMMANDS ON
-)
+set_target_properties(dauercollect PROPERTIES CXX_EXTENSIONS OFF)
+dauercollect_configure_target(dauercollect)
 
-function(dauercollect_enable_strict_warnings target_name)
-  if(MSVC)
-    target_compile_options(${target_name} PRIVATE /W4 /WX /permissive-)
-  else()
-    target_compile_options(
-      ${target_name}
-      PRIVATE
-        -Wall
-        -Wextra
-        -Wpedantic
-        -Wconversion
-        -Wsign-conversion
-        -Wshadow
-        -Wdouble-promotion
-        -Wformat=2
-        -Wundef
-        -Wcast-align
-        -Wold-style-cast
-        -Woverloaded-virtual
-        -Wnull-dereference
-        -Wimplicit-fallthrough
-        -Werror
+if(DAUERCOLLECT_BUILD_APP)
+  add_executable(dauercollect_app ${DAUERCOLLECT_APP_SOURCES})
+  target_link_libraries(dauercollect_app PRIVATE DauerCollect::dauercollect)
+  dauercollect_configure_target(dauercollect_app)
+endif()
+
+if(DAUERCOLLECT_BUILD_TESTS)
+  enable_testing()
+
+  foreach(suite IN LISTS DAUERCOLLECT_TEST_SUITES)
+    add_executable(dauercollect_${suite}_tests tests/${suite}_tests.cpp)
+    target_link_libraries(dauercollect_${suite}_tests PRIVATE DauerCollect::dauercollect)
+    # O harness de teste vive em tests/support e nao e header publico da biblioteca.
+    target_include_directories(dauercollect_${suite}_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    dauercollect_configure_target(dauercollect_${suite}_tests)
+
+    add_test(NAME ${suite}_tests COMMAND dauercollect_${suite}_tests)
+    set_tests_properties(${suite}_tests PROPERTIES LABELS "unit;${suite}")
+  endforeach()
+
+endif()
+
+# Alvo indisponivel nao pode ser alvo ausente. Sem isto, `--target check-format` numa
+# maquina sem clang-format falha com "unknown target", que se le como erro de digitacao;
+# a rotina documentada no README passava a nao existir em silencio.
+function(dauercollect_add_unavailable_tool_target target_name tool_name)
+  add_custom_target(
+    ${target_name}
+    COMMAND
+      ${CMAKE_COMMAND} -E echo
+      "Alvo '${target_name}' indisponivel: '${tool_name}' nao foi encontrado no PATH."
+    COMMAND
+      ${CMAKE_COMMAND} -E echo
+      "Instale '${tool_name}' e rode o configure de novo para reativar este portao."
+    COMMAND ${CMAKE_COMMAND} -E false
+    COMMENT "Portao '${target_name}' indisponivel: falta ${tool_name}"
+    VERBATIM
+  )
+endfunction()
+
+if(DAUERCOLLECT_IS_TOP_LEVEL)
+  find_program(DAUERCOLLECT_CLANG_FORMAT_EXE NAMES clang-format)
+  if(DAUERCOLLECT_CLANG_FORMAT_EXE)
+    add_custom_target(
+      format
+      COMMAND ${DAUERCOLLECT_CLANG_FORMAT_EXE} -i ${DAUERCOLLECT_ALL_CXX_FILES}
+      WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+      COMMENT "Formatting C++ sources with clang-format"
+      VERBATIM
     )
 
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
-      target_compile_options(
-        ${target_name}
-        PRIVATE
-          -Wduplicated-cond
-          -Wduplicated-branches
-          -Wlogical-op
-          -Wuseless-cast
+    add_custom_target(
+      check-format
+      COMMAND
+        ${DAUERCOLLECT_CLANG_FORMAT_EXE} --dry-run --Werror ${DAUERCOLLECT_ALL_CXX_FILES}
+      WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+      COMMENT "Checking C++ formatting with clang-format"
+      VERBATIM
+    )
+  else()
+    message(STATUS "clang-format nao encontrado: alvos 'format' e 'check-format' inativos")
+    dauercollect_add_unavailable_tool_target(format clang-format)
+    dauercollect_add_unavailable_tool_target(check-format clang-format)
+  endif()
+
+  find_program(DAUERCOLLECT_CLANG_TIDY_EXE NAMES clang-tidy)
+
+  # Argumentos comuns ao clang-tidy rodando durante a compilacao (preset debug-tidy) e ao
+  # alvo `tidy`. Sem --gcc-install-dir, o clang-tidy nao acha a stdlib e transforma todo
+  # arquivo em erro de parse, o que gera falso positivo em vez de silencio.
+  set(DAUERCOLLECT_CLANG_TIDY_EXTRA_ARGS --extra-arg=-Wno-unknown-warning-option)
+  if(DAUERCOLLECT_CLANG_GCC_ARG)
+    list(APPEND DAUERCOLLECT_CLANG_TIDY_EXTRA_ARGS --extra-arg=${DAUERCOLLECT_CLANG_GCC_ARG})
+  endif()
+
+  if(DAUERCOLLECT_ENABLE_CLANG_TIDY)
+    if(NOT DAUERCOLLECT_CLANG_TIDY_EXE)
+      message(FATAL_ERROR "DAUERCOLLECT_ENABLE_CLANG_TIDY is ON, but clang-tidy was not found")
+    endif()
+
+    set(
+      DAUERCOLLECT_CLANG_TIDY_COMMAND
+      ${DAUERCOLLECT_CLANG_TIDY_EXE}
+      --config-file=${PROJECT_SOURCE_DIR}/.clang-tidy
+      ${DAUERCOLLECT_CLANG_TIDY_EXTRA_ARGS}
+    )
+
+    set_property(
+      TARGET dauercollect
+      PROPERTY CXX_CLANG_TIDY "${DAUERCOLLECT_CLANG_TIDY_COMMAND}"
+    )
+    if(TARGET dauercollect_app)
+      set_property(
+        TARGET dauercollect_app
+        PROPERTY CXX_CLANG_TIDY "${DAUERCOLLECT_CLANG_TIDY_COMMAND}"
       )
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-      target_compile_options(
-        ${target_name}
-        PRIVATE
-          -Wextra-semi
-          -Wnewline-eof
-          -Wdocumentation
+    endif()
+    if(TARGET dauercollect_domain_tests)
+      set_property(
+        TARGET dauercollect_domain_tests
+        PROPERTY CXX_CLANG_TIDY "${DAUERCOLLECT_CLANG_TIDY_COMMAND}"
       )
     endif()
   endif()
-endfunction()
 
-dauercollect_enable_strict_warnings(dauercollect)
+  if(DAUERCOLLECT_CLANG_TIDY_EXE)
+    # Um comando por arquivo, cada um com seu stamp, em vez de uma unica chamada com a
+    # lista inteira. O clang-tidy nao paraleliza sozinho e reanalisa toda a libstdc++ por
+    # arquivo; em serie, o portao levava ~40 s para seis arquivos e cresceria linearmente.
+    # Como comandos independentes, o ninja distribui pelos jobs disponiveis e so refaz o
+    # que ficou desatualizado, entao editar um arquivo custa uma analise, nao todas.
+    #
+    # A dependencia inclui todos os headers do projeto, e nao apenas o .cpp: o clang-tidy
+    # nao produz depfile, e um stamp que ignorasse headers ficaria valido depois de uma
+    # mudanca de header, escondendo aviso novo justamente onde ele apareceria.
+    set(DAUERCOLLECT_TIDY_STAMPS "")
+    foreach(tidy_source IN LISTS DAUERCOLLECT_TIDY_FILES)
+      set(tidy_stamp "${PROJECT_BINARY_DIR}/tidy-stamps/${tidy_source}.stamp")
+      cmake_path(GET tidy_stamp PARENT_PATH tidy_stamp_dir)
 
-if(DAUERCOLLECT_ENABLE_SANITIZERS AND NOT MSVC)
-  target_compile_options(dauercollect PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-  target_link_options(dauercollect PRIVATE -fsanitize=address,undefined)
-endif()
+      add_custom_command(
+        OUTPUT ${tidy_stamp}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${tidy_stamp_dir}
+        COMMAND
+          ${DAUERCOLLECT_CLANG_TIDY_EXE}
+          -p ${PROJECT_BINARY_DIR}
+          --quiet
+          ${DAUERCOLLECT_CLANG_TIDY_EXTRA_ARGS}
+          ${tidy_source}
+        COMMAND ${CMAKE_COMMAND} -E touch ${tidy_stamp}
+        DEPENDS
+          ${PROJECT_SOURCE_DIR}/${tidy_source}
+          ${DAUERCOLLECT_PUBLIC_HEADERS}
+          ${DAUERCOLLECT_TEST_HEADERS}
+          ${PROJECT_SOURCE_DIR}/.clang-tidy
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        COMMENT "clang-tidy: ${tidy_source}"
+        VERBATIM
+      )
 
-add_executable(dauercollect_app ${DAUERCOLLECT_APP_SOURCES})
-target_link_libraries(dauercollect_app PRIVATE DauerCollect::dauercollect)
-dauercollect_enable_strict_warnings(dauercollect_app)
+      list(APPEND DAUERCOLLECT_TIDY_STAMPS ${tidy_stamp})
+    endforeach()
 
-if(DAUERCOLLECT_ENABLE_SANITIZERS AND NOT MSVC)
-  target_compile_options(dauercollect_app PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-  target_link_options(dauercollect_app PRIVATE -fsanitize=address,undefined)
-endif()
-
-enable_testing()
-
-add_executable(dauercollect_domain_tests ${DAUERCOLLECT_TEST_SOURCES})
-target_link_libraries(dauercollect_domain_tests PRIVATE DauerCollect::dauercollect)
-dauercollect_enable_strict_warnings(dauercollect_domain_tests)
-
-if(DAUERCOLLECT_ENABLE_SANITIZERS AND NOT MSVC)
-  target_compile_options(dauercollect_domain_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-  target_link_options(dauercollect_domain_tests PRIVATE -fsanitize=address,undefined)
-endif()
-
-add_test(NAME domain_tests COMMAND dauercollect_domain_tests)
-
-find_program(CLANG_FORMAT_EXE NAMES clang-format)
-if(CLANG_FORMAT_EXE)
-  add_custom_target(
-    format
-    COMMAND ${CLANG_FORMAT_EXE} -i ${DAUERCOLLECT_ALL_CXX_FILES}
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMENT "Formatting C++ sources with clang-format"
-  )
-
-  add_custom_target(
-    check-format
-    COMMAND ${CLANG_FORMAT_EXE} --dry-run --Werror ${DAUERCOLLECT_ALL_CXX_FILES}
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMENT "Checking C++ formatting with clang-format"
-  )
-endif()
-
-find_program(CLANG_TIDY_EXE NAMES clang-tidy)
-if(DAUERCOLLECT_ENABLE_CLANG_TIDY)
-  if(NOT CLANG_TIDY_EXE)
-    message(FATAL_ERROR "DAUERCOLLECT_ENABLE_CLANG_TIDY is ON, but clang-tidy was not found")
+    add_custom_target(tidy DEPENDS ${DAUERCOLLECT_TIDY_STAMPS})
+  else()
+    message(STATUS "clang-tidy nao encontrado: alvo 'tidy' inativo")
+    dauercollect_add_unavailable_tool_target(tidy clang-tidy)
   endif()
 
-  set(
-    DAUERCOLLECT_CLANG_TIDY_COMMAND
-    ${CLANG_TIDY_EXE}
-    --config-file=${CMAKE_SOURCE_DIR}/.clang-tidy
-    --extra-arg=-Wno-unknown-warning-option
-  )
-
-  set_target_properties(
-    dauercollect
-    dauercollect_app
-    dauercollect_domain_tests
-    PROPERTIES CXX_CLANG_TIDY "${DAUERCOLLECT_CLANG_TIDY_COMMAND}"
-  )
-endif()
-
-if(CLANG_TIDY_EXE)
-  add_custom_target(
-    tidy
-    COMMAND
-      ${CLANG_TIDY_EXE}
-      -p ${CMAKE_BINARY_DIR}
-      --quiet
-      --extra-arg=-Wno-unknown-warning-option
-      ${DAUERCOLLECT_TIDY_FILES}
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMENT "Running clang-tidy over project sources"
-  )
+  # Um alvo para os dois portoes estaticos, para a rotina de fechar mudanca nao depender
+  # de lembrar a lista certa de alvos na ordem certa.
+  add_custom_target(gates COMMENT "Rodando portoes estaticos: check-format e tidy")
+  add_dependencies(gates check-format tidy)
 endif()

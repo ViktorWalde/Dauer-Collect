@@ -1,5 +1,19 @@
 CompileFlags:
   CompilationDatabase: build/debug
+  # O build usa g++ 15, mas o clangd (clang 21) escolhe sozinho a maior versao de GCC
+  # instalada. Aqui existe /usr/lib/gcc/x86_64-linux-gnu/16 vindo de libgcc-16-dev e
+  # gfortran-16, com os crt*.o mas sem libstdc++: o clangd seleciona a 16 e nao acha
+  # nenhum header da stdlib. Fixar a 15 alinha o editor ao compilador real do build.
+  #
+  # O CMakeLists resolve isto sozinho para clang-tidy e para builds com clang, mas o
+  # clangd le este arquivo antes de qualquer configure, entao aqui o caminho e fixo.
+  # Ao trocar de toolchain, o valor certo vem de:
+  #
+  #     dirname "$(g++ -print-libgcc-file-name)"
+  Add:
+    [
+      --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15,
+    ]
   Remove:
     [
       -Wduplicated-branches,
@@ -10,6 +24,13 @@ CompileFlags:
 Index:
   Background: Build
 Diagnostics:
+  # Esta lista espelha o Checks do .clang-tidy de proposito: o editor deve acusar
+  # exatamente o que o portao `tidy` reprova. Divergir aqui produz o pior dos casos,
+  # que e a CI reprovar algo que o editor jurava estar limpo.
+  #
+  # Unica assimetria: portability-avoid-pragma-once fica desligado so no .clang-tidy. O
+  # clangd nao conhece o custo desse check e ja o descarta pelo FastCheckFilter padrao;
+  # cita-lo aqui apenas produziria aviso de configuracao.
   ClangTidy:
     Add:
       [
@@ -21,6 +42,7 @@ Diagnostics:
         misc-*,
         modernize-*,
         performance-*,
+        portability-*,
         readability-*,
       ]
     Remove:
