@@ -121,6 +121,7 @@ set(
   include/dauercollect/domain/timestamp.hpp
   include/dauercollect/platform/crc32.hpp
   include/dauercollect/platform/number_scanning.hpp
+  include/dauercollect/platform/posix_error.hpp
   include/dauercollect/queue/in_memory_reading_queue.hpp
   include/dauercollect/queue/journal_reading_queue.hpp
   include/dauercollect/queue/reading_queue.hpp
@@ -129,10 +130,34 @@ set(
   include/dauercollect/uplink/reading_publisher.hpp
 )
 
+# Adaptadores que so existem sobre Linux: socket CAN e socket TCP do uplink MQTT. Ficam
+# em lista separada porque o nucleo, os testes e os portoes estaticos devem continuar
+# valendo em qualquer plataforma; e o binario que perde adaptador fora do Linux, nao a
+# biblioteca inteira que perde build.
+set(
+  DAUERCOLLECT_LINUX_SOURCES
+  src/acquisition/socketcan_reading_source.cpp
+  src/platform/signal_handling.cpp
+  src/uplink/mqtt_reading_publisher.cpp
+)
+
+set(
+  DAUERCOLLECT_LINUX_HEADERS
+  include/dauercollect/acquisition/socketcan_reading_source.hpp
+  include/dauercollect/platform/signal_handling.hpp
+  include/dauercollect/uplink/mqtt_reading_publisher.hpp
+)
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(DAUERCOLLECT_HAS_LINUX_ADAPTERS ON)
+  list(APPEND DAUERCOLLECT_LIBRARY_SOURCES ${DAUERCOLLECT_LINUX_SOURCES})
+  list(APPEND DAUERCOLLECT_PUBLIC_HEADERS ${DAUERCOLLECT_LINUX_HEADERS})
 else()
   set(DAUERCOLLECT_HAS_LINUX_ADAPTERS OFF)
+  message(
+    STATUS
+    "Plataforma sem SocketCAN/POSIX: adaptadores de CAN e MQTT ficam fora deste build"
+  )
 endif()
 
 set(DAUERCOLLECT_APP_SOURCES apps/dauercollect.cpp)
