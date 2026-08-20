@@ -174,6 +174,10 @@ set(
   app
 )
 
+# O teste de queda depende de `fork` e `SIGKILL`; entra na lista so onde existem.
+if(DAUERCOLLECT_HAS_LINUX_ADAPTERS)
+  list(APPEND DAUERCOLLECT_TEST_SUITES crash_safety)
+endif()
 
 set(DAUERCOLLECT_TEST_SOURCES "")
 foreach(suite IN LISTS DAUERCOLLECT_TEST_SUITES)
@@ -320,6 +324,15 @@ if(DAUERCOLLECT_BUILD_TESTS)
     set_tests_properties(${suite}_tests PROPERTIES LABELS "unit;${suite}")
   endforeach()
 
+  # A prova de durabilidade nao e um teste de unidade: ela cria um processo, mata com
+  # SIGKILL e reabre o arquivo. O rotulo separado permite rodar so ela (`ctest -L
+  # integration`) ou so o resto (`ctest -L unit`) durante o desenvolvimento.
+  if(TARGET dauercollect_crash_safety_tests)
+    set_tests_properties(
+      crash_safety_tests
+      PROPERTIES LABELS "integration;durability" TIMEOUT 120
+    )
+  endif()
 endif()
 
 # Alvo indisponivel nao pode ser alvo ausente. Sem isto, `--target check-format` numa
