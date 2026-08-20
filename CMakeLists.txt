@@ -100,6 +100,7 @@ set(
   src/domain/spn.cpp
   src/domain/timestamp.cpp
   src/platform/crc32.cpp
+  src/platform/logging.cpp
   src/platform/number_scanning.cpp
   src/queue/in_memory_reading_queue.cpp
   src/queue/journal_reading_queue.cpp
@@ -120,6 +121,7 @@ set(
   include/dauercollect/domain/spn.hpp
   include/dauercollect/domain/timestamp.hpp
   include/dauercollect/platform/crc32.hpp
+  include/dauercollect/platform/logging.hpp
   include/dauercollect/platform/number_scanning.hpp
   include/dauercollect/platform/posix_error.hpp
   include/dauercollect/queue/in_memory_reading_queue.hpp

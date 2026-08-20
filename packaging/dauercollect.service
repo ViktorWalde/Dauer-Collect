@@ -1,0 +1,73 @@
+# Unidade systemd do DauerCollect.
+#
+# Instalar como servico de sistema:
+#   sudo cp packaging/dauercollect.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dauercollect
+#
+# Como servico de usuario (bancada, sem root):
+#   mkdir -p ~/.config/systemd/user
+#   cp packaging/dauercollect.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now dauercollect
+
+[Unit]
+Description=DauerCollect - coletor de telemetria CAN/J1939
+Documentation=https://github.com/ViktorWalde/Dauer-Collect
+# O coletor nao precisa de rede para funcionar: sem broker ele enfileira. `Wants` em vez
+# de `Requires` para que a falta de rede atrase o inicio, e nao impeca o servico.
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/dauercollect_app \
+    --source socketcan \
+    --can-interface can0 \
+    --fleet fazenda-norte \
+    --equipment colheitadeira-01 \
+    --journal /var/lib/dauercollect/queue.journal \
+    --broker-host broker.exemplo.com
+
+# Reiniciar sempre, inclusive apos saida limpa: em um equipamento em campo nao ha quem
+# perceba o servico parado. A fila duravel torna o reinicio seguro -- o processo novo
+# retoma o backlog e continua a numeracao de onde o anterior parou.
+Restart=always
+RestartSec=5s
+
+# Parada ordenada: SIGTERM e o sinal que o laco principal observa entre ciclos, e ele
+# termina com a fila num estado consistente. O prazo cobre o escoamento em andamento;
+# passado ele, o systemd manda SIGKILL -- e a fila duravel sobrevive a isso tambem, que e
+# exatamente o que o teste de crash verifica.
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+
+# O log vai para stderr com prefixo `<N>` de prioridade, entao `journalctl -u dauercollect
+# -p warning` filtra corretamente sem nenhuma biblioteca de log.
+StandardOutput=journal
+StandardError=journal
+
+# Estado persistente em /var/lib/dauercollect, criado pelo systemd com o dono certo.
+StateDirectory=dauercollect
+WorkingDirectory=/var/lib/dauercollect
+
+# Endurecimento. O coletor le um socket CAN, grava um arquivo e abre uma conexao TCP;
+# nada alem disso precisa estar ao alcance dele.
+DynamicUser=yes
+# AF_CAN e obrigatorio para SocketCAN e nao esta no conjunto usual; sem ele o socket
+# falha na criacao com "Address family not supported".
+RestrictAddressFamilies=AF_CAN AF_INET AF_INET6 AF_UNIX
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target
