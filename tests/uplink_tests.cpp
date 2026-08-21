@@ -173,6 +173,26 @@ auto connack_and_puback_are_read_strictly(TestRunner& runner) -> void {
                 "PUBACK incompleto nao pode confirmar coisa nenhuma");
 }
 
+auto pingresp_is_recognised_strictly(TestRunner& runner) -> void {
+  using dauercollect::uplink::is_pingresp;
+
+  const PacketBytes pingresp{0xD0, 0x00};
+  runner.expect(is_pingresp(pingresp), "PINGRESP de dois bytes deve ser reconhecido");
+
+  // Um PUBACK aceito como PINGRESP seria pior do que um ping perdido: a sessao pareceria
+  // viva e o PUBACK teria sido consumido fora do lugar, deixando a proxima publicacao a
+  // espera de uma confirmacao que ja passou.
+  const PacketBytes puback{0x40, 0x02, 0x00, 0x01};
+  runner.expect(!is_pingresp(puback), "pacote de outro tipo nao pode passar por PINGRESP");
+
+  const PacketBytes truncated{0xD0};
+  runner.expect(!is_pingresp(truncated), "PINGRESP incompleto nao confirma sessao viva");
+
+  const PacketBytes wrong_length{0xD0, 0x01, 0x00};
+  runner.expect(!is_pingresp(wrong_length),
+                "PINGRESP com corpo nao segue a especificacao e deve ser recusado");
+}
+
 auto pingreq_and_disconnect_have_no_body(TestRunner& runner) -> void {
   using dauercollect::uplink::encode_disconnect;
   using dauercollect::uplink::encode_pingreq;
@@ -204,6 +224,7 @@ auto main() -> int {
              publish_uses_qos_one_and_carries_the_identifier);
   runner.run("CONNACK e PUBACK sao lidos com rigor", connack_and_puback_are_read_strictly);
   runner.run("PINGREQ e DISCONNECT nao tem corpo", pingreq_and_disconnect_have_no_body);
+  runner.run("PINGRESP e reconhecido com rigor", pingresp_is_recognised_strictly);
 
   return runner.report();
 }

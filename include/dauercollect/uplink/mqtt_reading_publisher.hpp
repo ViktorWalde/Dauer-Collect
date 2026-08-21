@@ -55,6 +55,25 @@ public:
   /// Publica com QoS 1 e so devolve `true` depois do PUBACK correspondente.
   [[nodiscard]] auto publish(const domain::Reading& reading) -> bool override;
 
+  /// Mantem a sessao viva quando nao ha nada a publicar.
+  ///
+  /// O CONNECT anuncia `keep_alive_seconds` ao broker, e a secao 3.1.2.10 da
+  /// especificacao 3.1.1 obriga o *cliente* a mandar um PINGREQ dentro desse prazo: sem
+  /// isso o broker derruba a conexao por conta propria. Um coletor cuja unica fonte de
+  /// trafego e a publicacao fica exatamente nessa situacao quando o barramento
+  /// emudece -- maquina desligada, chave fora -- e a maquina religando encontraria a
+  /// conexao ja morta, gastando uma reconexao e um aviso de "uplink indisponivel" que
+  /// nao descrevem falha nenhuma.
+  ///
+  /// Nao lanca, pela mesma razao de `publish`: e chamada do laco principal, onde uma
+  /// excecao derrubaria o coletor. Falha aqui apenas marca a conexao como morta, e a
+  /// proxima publicacao reconecta.
+  ///
+  /// Devolve `false` somente quando um ping foi de fato tentado e falhou. Sem conexao
+  /// aberta, com keep-alive desligado (`0`) ou ainda dentro do prazo, nao ha nada a
+  /// fazer e a resposta e `true`.
+  [[nodiscard]] auto keep_alive() -> bool;
+
   [[nodiscard]] auto is_connected() const noexcept -> bool;
 
   /// Encerra a sessao educadamente (DISCONNECT) e fecha o socket.
@@ -73,6 +92,12 @@ private:
   int descriptor_{-1};
   std::uint16_t packet_identifier_{0};
   std::string last_error_;
+
+  /// Ultimo instante em que algo saiu por esta conexao, no relogio monotonico.
+  ///
+  /// `steady_clock` e nao `system_clock`: um ajuste de relogio (NTP, fuso) nao pode nem
+  /// adiantar o ping nem, pior, adia-lo para depois do prazo do broker.
+  std::chrono::steady_clock::time_point last_activity_;
 };
 
 } // namespace dauercollect::uplink

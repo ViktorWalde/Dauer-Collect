@@ -101,4 +101,10 @@ struct RemainingLength final {
 [[nodiscard]] auto decode_puback(std::span<const std::uint8_t> packet) noexcept
     -> std::optional<std::uint16_t>;
 
+/// Verdadeiro quando o pacote e um PINGRESP completo.
+///
+/// Devolve `bool` e nao `optional` porque um PINGRESP nao carrega dado nenhum: a unica
+/// informacao e a propria chegada, que responde "a conexao ainda esta viva".
+[[nodiscard]] auto is_pingresp(std::span<const std::uint8_t> packet) noexcept -> bool;
+
 } // namespace dauercollect::uplink

@@ -191,4 +191,8 @@ auto decode_puback(std::span<const std::uint8_t> packet) noexcept -> std::option
   return static_cast<std::uint16_t>((static_cast<std::uint16_t>(packet[2]) << 8U) | packet[3]);
 }
 
+auto is_pingresp(std::span<const std::uint8_t> packet) noexcept -> bool {
+  return is_expected_packet(packet, PacketType::Pingresp, 2);
+}
+
 } // namespace dauercollect::uplink

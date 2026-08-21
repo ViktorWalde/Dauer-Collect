@@ -179,6 +179,15 @@ auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequ
     // Dormir so quando o ciclo nao teve trabalho. Com backlog para escoar, pausar
     // atrasaria a recuperacao justamente depois de a rede voltar.
     if (report.collected == 0 && report.published == 0) {
+      // Ciclo ocioso e exatamente quando o broker deixa de ver trafego nosso e comeca a
+      // contar o keep-alive. O ping vai aqui, antes da pausa, para que o silencio do
+      // barramento nao vire conexao derrubada -- e ele so faz alguma coisa quando o
+      // prazo se aproxima, entao ciclos ociosos curtos nao custam pacote nenhum.
+      if (!publisher.keep_alive()) {
+        platform::log_debug(std::format("keep-alive falhou ({}); a proxima publicacao reconecta",
+                                        publisher.last_error()));
+      }
+
       std::this_thread::sleep_for(config.cycle_interval);
     }
   }

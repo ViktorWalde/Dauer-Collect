@@ -357,6 +357,7 @@ auto MqttReadingPublisher::open_connection() -> bool {
     return false;
   }
 
+  last_activity_ = Clock::now();
   last_error_.clear();
   return true;
 }
@@ -397,12 +398,58 @@ auto MqttReadingPublisher::publish(const domain::Reading& reading) -> bool {
       return false;
     }
 
+    last_activity_ = Clock::now();
     last_error_.clear();
     return true;
   } catch (const std::exception& error) {
     // Rede ruim nao pode derrubar o coletor. Traduzir qualquer excecao inesperada em
     // "nao publicou" mantem a leitura na fila, que e o comportamento seguro.
     fail(std::format("erro inesperado ao publicar: {}", error.what()));
+    return false;
+  }
+}
+
+auto MqttReadingPublisher::keep_alive() -> bool {
+  try {
+    // Sem conexao nao ha sessao a manter, e abrir uma so para pingar gastaria rede para
+    // sustentar um canal que nenhuma leitura esta esperando. Quem conecta e `publish`,
+    // quando de fato existe algo a entregar.
+    if (!is_connected() || options_.keep_alive_seconds == 0) {
+      return true;
+    }
+
+    // Metade do prazo, e nao o prazo inteiro: o ping precisa *chegar* antes de o broker
+    // desistir, e a folga cobre a viagem de rede e um ciclo atrasado do laco. A
+    // especificacao da ao broker o direito de derrubar a partir de uma vez e meia o
+    // keep-alive; mirar no limite seria apostar na latencia.
+    const auto interval = std::chrono::seconds{options_.keep_alive_seconds} / 2;
+
+    if (Clock::now() - last_activity_ < interval) {
+      return true;
+    }
+
+    const auto deadline = Clock::now() + options_.operation_timeout;
+    const auto packet = encode_pingreq();
+
+    if (!send_all(descriptor_, packet, deadline)) {
+      fail(std::format("envio do PINGREQ para {}:{} falhou", options_.host, options_.port));
+      return false;
+    }
+
+    // A resposta e conferida, e nao apenas aguardada: um broker que devolvesse outro
+    // pacote deixaria um byte orfao no fluxo, e o proximo PUBACK seria lido deslocado.
+    const auto response = receive_packet(descriptor_, deadline);
+
+    if (!response.has_value() || !is_pingresp(*response)) {
+      fail("PINGRESP nao chegou no prazo ou veio malformado");
+      return false;
+    }
+
+    last_activity_ = Clock::now();
+    last_error_.clear();
+    return true;
+  } catch (const std::exception& error) {
+    fail(std::format("erro inesperado ao manter a sessao: {}", error.what()));
     return false;
   }
 }
