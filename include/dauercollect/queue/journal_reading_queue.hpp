@@ -37,7 +37,12 @@ namespace dauercollect::queue {
 class JournalReadingQueue final : public ReadingQueue {
 public:
   struct Options final {
-    /// Arquivo do journal. O diretorio precisa existir; o arquivo e criado se faltar.
+    /// Arquivo do journal. O arquivo e criado se faltar, mas o diretorio precisa existir
+    /// **e ser legivel pelo processo**: com `sync_on_write`, a abertura sincroniza o
+    /// diretorio para que o proprio nome do arquivo sobreviva a queda de energia, e isso
+    /// exige abri-lo. Um diretorio so com escrita (modo `0300`) permitiria criar o journal
+    /// e nao permitiria essa garantia, entao a abertura falha em vez de seguir com uma
+    /// durabilidade menor do que a prometida.
     std::filesystem::path path;
 
     /// Quantas marcas de `ack` acumuladas disparam a compactacao.

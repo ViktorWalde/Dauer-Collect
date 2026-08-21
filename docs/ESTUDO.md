@@ -951,10 +951,31 @@ for (std::size_t index = 0; index < max_remaining_length_bytes; ++index) {
 Secao 2.2.3 da especificacao: 7 bits de dado por byte, bit 8 como continuacao, ate quatro
 bytes (268 435 455).
 
-**Por que este e o bug classico.** Payloads pequenos cabem em um byte e escondem o erro. Um
-cliente testado so com mensagens curtas funciona perfeitamente ate a primeira com mais de 127
-bytes -- ja em campo. Repare que o payload deste projeto tem ~80 bytes: **esta a poucos bytes
-da fronteira.** Um campo a mais no JSON e o bug apareceria.
+**Por que este e o bug classico.** Mensagens curtas cabem em um byte e escondem o erro. Um
+cliente testado so com elas funciona perfeitamente ate a primeira que passa de 127 bytes --
+ja em campo.
+
+**E este projeto passa raspando.** O que conta nao e o tamanho do payload, e o *remaining
+length* do pacote inteiro: 2 bytes de tamanho do topico + o topico + 2 bytes de identificador
++ o payload. Com os valores padrao, isso da **119 bytes** -- oito abaixo da fronteira. Faca a
+conta voce mesmo:
+
+```text
+topico   "dauer/fazenda-norte/colheitadeira-01"          36
+tamanho do topico                                       + 2
+identificador do pacote                                 + 2
+payload  {"spn":513,...,"sequence":1}                   +79
+                                                       ----
+remaining length                                        119     (fronteira: 127)
+```
+
+Oito bytes de folga significam que o caminho de dois bytes **e alcancado em operacao normal**,
+nao em teoria: um nome de frota ou de equipamento um pouco mais descritivo ja cruza, e a
+propria `sequence` cruza sozinha ao chegar a dez digitos, o que acontece depois de meses de
+coleta continua. No limite de `uint64`, o pacote vai a 158 bytes.
+
+Ou seja: um cliente que so testasse com os valores da demonstracao passaria, e falharia
+sozinho meses depois, sem que ninguem tivesse tocado no codigo.
 
 **O laco sempre gera pelo menos um byte, inclusive para comprimento zero.** PINGREQ e
 DISCONNECT tem corpo vazio e precisam do `0x00` explicito; sem ele, o broker leria o inicio do
@@ -1179,7 +1200,8 @@ para que um backlog grande nao monopolize o ciclo depois que a rede volta.
 **O `Collector` nao conhece CAN, arquivo nem MQTT** -- apenas as tres portas. E o que permite
 testar a regra de negocio inteira, incluindo o caso que mais importa (broker fora do ar), com
 implementacoes em memoria, sem subir broker nem interface de rede. Abra `tests/app_tests.cpp`
-e confirme: nao ha socket em lugar nenhum.
+e confirme: nao ha socket nem arquivo em lugar nenhum -- a unica ocorrencia da palavra
+`socketcan` no arquivo e uma string, num caso que exercita o parsing da linha de comando.
 
 ---
 
@@ -1357,7 +1379,8 @@ Para rodar a matriz da CI localmente, sem esperar o runner: `scripts/ci-local.sh
 
 Uma ordem sugerida, do mais isolado ao mais acoplado. Cada etapa e verificavel.
 
-**Etapa 1 -- Dominio (1 a 2 h).** Leia `domain/` inteiro; sao ~250 linhas. Rode
+**Etapa 1 -- Dominio (1 a 2 h).** Leia `domain/` inteiro; sao ~410 linhas somando headers e
+implementacao, e boa parte disso e comentario explicando o porque. Rode
 `ctest --preset debug -L domain`. Depois: **quebre alguma coisa de proposito** -- mude `floor`
 para `round` em `format_iso8601_utc` e veja qual teste reclama. Se nenhum reclamar, voce
 encontrou uma lacuna de teste (e vale escrever o caso).

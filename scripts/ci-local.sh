@@ -117,6 +117,11 @@ job_gates() {
 # de desenvolvimento essa porta costuma ja estar ocupada -- por um mosquitto local ou pela
 # bancada do vcan-demo.sh -- e o job pediria para o desenvolvedor desligar as coisas dele
 # para poder rodar.
+stop_broker() {
+  docker rm -f "$BROKER" >/dev/null 2>&1 || true
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+}
+
 job_mqtt() {
   log "uplink contra broker MQTT real"
 
@@ -129,8 +134,11 @@ job_mqtt() {
     sh -c "printf 'listener 1883\nallow_anonymous true\n' > /m.conf; exec mosquitto -c /m.conf" \
     >/dev/null
 
-  # shellcheck disable=SC2064
-  trap "docker rm -f '$BROKER' >/dev/null 2>&1 || true; docker network rm '$NETWORK' >/dev/null 2>&1 || true" RETURN
+  # EXIT, e nao RETURN: o job termina por `fail`, que chama `exit`, e `exit` nao dispara
+  # trap de RETURN. Com RETURN aqui, um job que reprovasse deixaria o broker e a rede
+  # rodando na maquina -- justamente depois de uma falha, quando quem rodou vai investigar
+  # e nao espera encontrar lixo de fundo.
+  trap stop_broker EXIT
 
   run_in_container "uplink contra broker MQTT real" \
     "for _ in \$(seq 1 30); do mosquitto_pub -h ${BROKER} -t health -m ok >/dev/null 2>&1 && break; sleep 1; done
@@ -138,6 +146,11 @@ job_mqtt() {
      cmake --build --preset debug >/dev/null
      ./scripts/mqtt-e2e-check.sh ${BROKER} 1883" \
     --network "$NETWORK"
+
+  # No caminho feliz a limpeza acontece agora, e nao no fim do processo: `ci-local.sh mqtt
+  # debug` nao deve segurar o broker durante os jobs seguintes.
+  stop_broker
+  trap - EXIT
 }
 
 run_job() {
