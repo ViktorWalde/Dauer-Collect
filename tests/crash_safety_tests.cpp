@@ -14,9 +14,11 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <span>
 #include <string>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 using dauercollect::domain::Reading;
