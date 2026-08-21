@@ -4,7 +4,8 @@ DauerCollect e organizado para manter a regra de negocio longe das bordas instav
 hardware, arquivo, rede e sistema operacional.
 
 Para percorrer o projeto de forma linear -- qual arquivo age em cada passo, qual variavel
-carrega o dado e quem chama quem -- ver [MAPA.md](MAPA.md).
+carrega o dado e quem chama quem -- ver [MAPA.md](MAPA.md). Para o raciocinio por tras de
+cada funcao, com as fontes normativas de MQTT, J1939 e POSIX, ver [ESTUDO.md](ESTUDO.md).
 
 O dominio sabe representar uma leitura. Ele nao sabe abrir uma interface CAN, gravar
 em disco, publicar MQTT ou rodar como servico. Essas partes entram por portas pequenas
@@ -170,6 +171,36 @@ entre publicar e confirmar reapresenta a leitura. Isso e a entrega ao-menos-uma-
 contrato -- duplicata e resolvida por sequencia no consumidor, enquanto perda nao teria
 conserto.
 
+### Limitacao conhecida: a fila nao tem teto
+
+A compactacao remove as marcas de `ack` ja aplicadas, e nao as leituras pendentes. Nada no
+codigo limita o tamanho do journal, a idade do que esta nele ou a profundidade da fila:
+com o broker fora do ar, o arquivo cresce enquanto houver disco.
+
+O modo de falha e concreto. Num cartao SD de equipamento em campo, dias de broker
+inacessivel enchem o cartao; o `write` do proximo `push` falha, `JournalReadingQueue`
+lanca `std::runtime_error` -- corretamente, porque nao ha fila utilizavel sem arquivo -- e
+o processo termina. O systemd reinicia, a abertura falha de novo, e o coletor entra em
+laco de reinicio. Ou seja: o mecanismo que existe para sobreviver a queda de rede prolongada
+e o que quebra numa queda de rede prolongada.
+
+A V1.0 nao trata isso, e a escolha e explicita: qualquer politica de teto obriga a decidir
+**o que descartar**, e essa decisao contraria o invariante 1 (leitura aceita nao some) de
+uma forma que precisa ser desenhada, e nao improvisada. As saidas plausiveis, todas com
+custo:
+
+- **teto por tamanho, descartando o mais antigo.** Preserva o dado recente, que costuma ser
+  o mais util, mas transforma "nada confirmado se perde" em "nada se perde ate o teto" --
+  e isso precisa aparecer no log e na documentacao, nunca em silencio;
+- **teto por tamanho, recusando leitura nova.** Mantem intacto o que ja foi aceito, ao
+  custo de parar de coletar; honesto, e provavelmente pior em campo;
+- **teto por idade.** Telemetria de semanas atras raramente vale o disco que ocupa, mas a
+  regra depende do consumidor, que ainda nao existe.
+
+Antes de escolher, falta medir: quanto o journal cresce por hora de coleta real, e quanto
+disco um equipamento tipico tem sobrando. Sem esses dois numeros, qualquer teto seria um
+palpite com aparencia de decisao.
+
 ## Contrato MQTT
 
 Topico:
@@ -235,8 +266,12 @@ evitar perda.
 
 Fechada a V1.0, a ordem util e:
 
-1. consumidor MQTT em Go, que exercita o contrato do outro lado e cobre a area de
+1. **teto para o journal**, com a medicao que a decisao exige (ver a limitacao conhecida
+   acima). Vem primeiro porque e a unica lacuna que derruba o coletor em campo, e nao uma
+   funcionalidade a mais;
+2. consumidor MQTT em Go, que exercita o contrato do outro lado e cobre a area de
    backend/distribuidos;
-2. varios equipamentos por processo, com uma fila por identidade;
-3. metricas e observabilidade;
-4. DauerSim como fonte de quadros mais realista.
+3. varios equipamentos por processo, com uma fila por identidade;
+4. metricas e observabilidade -- profundidade da fila e tamanho do journal sao as duas
+   primeiras a valer a pena, justamente por causa de (1);
+5. DauerSim como fonte de quadros mais realista.

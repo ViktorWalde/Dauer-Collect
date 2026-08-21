@@ -7,6 +7,9 @@ decisoes) nem [ARCHITECTURE.md](ARCHITECTURE.md) (camadas, formatos e invariante
 de indice executavel entre os dois, para quem precisa localizar uma funcionalidade ou
 seguir um valor atraves das camadas.
 
+Para **entender por que** cada funcao e como e, em vez de apenas onde ela esta, o percurso
+e [ESTUDO.md](ESTUDO.md).
+
 Convencao usada aqui: `arquivo:simbolo` aponta o lugar exato. Os caminhos sao relativos a
 raiz do repositorio.
 
@@ -757,6 +760,15 @@ e tem teste".
 | keep-alive MQTT | conexao ociosa alem de 1,5x o prazo sobrevive e a publicacao seguinte confirma |
 | unidade systemd | validada com `systemd-analyze verify`; execucao sob o endurecimento declarado, com o prefixo `<N>` filtrando por `journalctl -p` |
 | caminhos de erro do binario | opcao desconhecida, valor faltando, porta fora de faixa, identidade invalida, interface CAN inexistente, journal inacessivel |
+
+### Limitacao conhecida
+
+A fila **nao tem teto**: a compactacao remove marcas de `ack`, nao pendentes, e nada limita
+tamanho, idade ou profundidade. Broker inacessivel por tempo suficiente enche o disco, o
+`push` falha, e o coletor termina -- na queda de rede prolongada que ele existe para
+atravessar. Nao e descuido: qualquer teto obriga a decidir o que descartar, o que contraria
+o invariante 1 e precisa ser desenhado. O raciocinio completo e as saidas possiveis estao em
+[ARCHITECTURE.md](ARCHITECTURE.md#limitacao-conhecida-a-fila-nao-tem-teto).
 
 ### Fora do escopo da V1.0
 

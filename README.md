@@ -83,10 +83,14 @@ classDiagram
     Reading o-- Spn
 ```
 
-Mais detalhes: [docs/OVERVIEW.md](docs/OVERVIEW.md) (visao tecnica),
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas, formato do journal e invariantes) e
-[docs/MAPA.md](docs/MAPA.md) (mapa linear da V1.0: qual arquivo age em cada passo, qual
-variavel carrega o dado e quem chama quem).
+Documentacao, em ordem de profundidade:
+
+| Documento | Para que serve |
+|---|---|
+| [docs/OVERVIEW.md](docs/OVERVIEW.md) | visao tecnica: stack, dominio, contratos e decisoes |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | camadas, formato do journal, contrato MQTT e invariantes |
+| [docs/MAPA.md](docs/MAPA.md) | mapa de consulta: qual arquivo age em cada passo, qual variavel carrega o dado, quem chama quem |
+| [docs/ESTUDO.md](docs/ESTUDO.md) | estudo dirigido: o raciocinio por tras de cada funcao, com as fontes normativas e um roteiro |
 
 ## Ecossistema
 
@@ -115,6 +119,7 @@ dele. Para a V1.0, a bancada usa `vcan` + `cansend` diretamente
 | MQTT 3.1.1 QoS 1 (cliente proprio, com keep-alive) | pronto |
 | Log para journald, sinais e unidade systemd | pronto |
 | Teste de queda com `SIGKILL` em voo | pronto |
+| Teto de tamanho/idade para o journal | **limitacao conhecida da V1.0** |
 | Metricas/Prometheus, dashboard | fora do escopo da V1.0 |
 | Consumidor MQTT em Go | proxima etapa |
 
@@ -239,6 +244,11 @@ scripts/vcan-demo.sh offline      # broker cai no meio; o backlog escoa quando e
 O modo `offline` e a demonstracao que importa: o broker sai do ar, a fila cresce em
 disco, o processo continua coletando, e quando a rede volta o backlog escoa **em ordem**,
 sem perda.
+
+Com uma ressalva que a V1.0 nao resolve: a fila **nao tem teto**. Broker inacessivel por
+tempo suficiente enche o disco, e o coletor termina em vez de descartar dado. O porque de
+isso ainda estar em aberto, e as saidas possiveis, estao em
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#limitacao-conhecida-a-fila-nao-tem-teto).
 
 Para verificar so o uplink contra um broker existente:
 
