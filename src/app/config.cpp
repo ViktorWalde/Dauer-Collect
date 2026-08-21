@@ -2,6 +2,8 @@
 
 #include "dauercollect/platform/number_scanning.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +22,37 @@ using platform::parse_exact;
 [[nodiscard]] auto make_error(std::string message) -> ConfigResult {
   return ConfigResult{
       .config = std::nullopt, .message = std::move(message), .help_requested = false};
+}
+
+/// Opcoes que exigem um valor depois do nome.
+///
+/// Existe para separar duas falhas que se parecem na linha de comando e nao se parecem em
+/// nada para quem le a mensagem: `--fleet` no fim da linha e uma opcao valida sem o valor
+/// dela, e `--flet` no fim da linha e um erro de digitacao. Sem esta lista, a checagem de
+/// "falta valor" vem primeiro e responde as duas do mesmo jeito, mandando quem digitou
+/// errado procurar um valor ausente em vez do proprio nome.
+///
+/// A lista acompanha a cadeia de comparacoes abaixo. Se as duas divergirem, a opcao
+/// esquecida aqui e recusada como desconhecida -- ruido visivel, e nao valor lido do
+/// lugar errado.
+[[nodiscard]] auto takes_value(std::string_view argument) noexcept -> bool {
+  constexpr std::array<std::string_view, 13> options_with_value{
+      "--source",
+      "--can-interface",
+      "--fleet",
+      "--equipment",
+      "--journal",
+      "--broker-host",
+      "--broker-port",
+      "--client-id",
+      "--username",
+      "--password",
+      "--max-readings",
+      "--max-cycles",
+      "--cycle-interval-ms",
+  };
+
+  return std::ranges::find(options_with_value, argument) != options_with_value.end();
 }
 
 } // namespace
@@ -77,6 +110,11 @@ auto parse_config(std::span<const std::string_view> arguments) -> ConfigResult {
     if (argument == "--no-sync") {
       config.sync_on_write = false;
       continue;
+    }
+
+    // Nome antes de valor: so faz sentido cobrar o valor de uma opcao que existe.
+    if (!takes_value(argument)) {
+      return make_error(std::format("opcao desconhecida: '{}'", argument));
     }
 
     // Toda opcao daqui para baixo tem valor. Checar a existencia do proximo argumento

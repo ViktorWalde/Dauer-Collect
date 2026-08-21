@@ -268,6 +268,22 @@ auto config_refuses_what_it_cannot_honour(TestRunner& runner) -> void {
                 "--help deve pedir ajuda em vez de rodar o coletor");
 }
 
+auto config_names_the_right_problem(TestRunner& runner) -> void {
+  using dauercollect::app::parse_config;
+
+  // As duas falhas se parecem na linha de comando e nao se parecem em nada para quem le a
+  // mensagem. Trocar uma pela outra manda quem digitou errado procurar um valor ausente
+  // em vez do proprio nome da opcao -- e e o que acontece se a checagem de "falta valor"
+  // vier antes de saber se a opcao existe.
+  const auto typo = parse_config(std::vector<std::string_view>{"--flet"});
+  runner.expect(typo.message.contains("desconhecida"),
+                "opcao inexistente no fim da linha deve ser reportada como desconhecida");
+
+  const auto missing = parse_config(std::vector<std::string_view>{"--fleet"});
+  runner.expect(missing.message.contains("exige um valor"),
+                "opcao valida sem valor deve ser reportada como valor faltando");
+}
+
 } // namespace
 
 auto main() -> int {
@@ -284,6 +300,7 @@ auto main() -> int {
   runner.run("configuracao padrao ja e utilizavel", config_defaults_produce_a_usable_collector);
   runner.run("configuracao le todas as opcoes", config_reads_every_option);
   runner.run("configuracao recusa o que nao consegue honrar", config_refuses_what_it_cannot_honour);
+  runner.run("configuracao nomeia o problema certo", config_names_the_right_problem);
 
   return runner.report();
 }
