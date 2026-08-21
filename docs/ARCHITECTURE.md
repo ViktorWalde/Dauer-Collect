@@ -3,6 +3,9 @@
 DauerCollect e organizado para manter a regra de negocio longe das bordas instaveis:
 hardware, arquivo, rede e sistema operacional.
 
+Para percorrer o projeto de forma linear -- qual arquivo age em cada passo, qual variavel
+carrega o dado e quem chama quem -- ver [MAPA.md](MAPA.md).
+
 O dominio sabe representar uma leitura. Ele nao sabe abrir uma interface CAN, gravar
 em disco, publicar MQTT ou rodar como servico. Essas partes entram por portas pequenas
 e adaptadores.
@@ -66,7 +69,7 @@ Ficam nas bordas:
 - `SocketCanReadingSource` -- socket `AF_CAN`/`CAN_RAW`, nao bloqueante;
 - `SimulatedReadingSource` -- quadros fixos, deterministica nos testes;
 - `JournalReadingQueue` -- arquivo append-only com CRC e compactacao;
-- `MqttReadingPublisher` -- MQTT 3.1.1 QoS 1 sobre TCP;
+- `MqttReadingPublisher` -- MQTT 3.1.1 QoS 1 sobre TCP, com keep-alive por PINGREQ;
 - `platform` -- log para journald, tratamento de sinais, CRC32.
 
 ## Fluxo Esperado
@@ -138,7 +141,7 @@ A
 confirmacao nao carrega qual leitura foi confirmada porque nao precisa: o contrato da
 porta so permite confirmar a leitura devolvida por `peek()`, que e sempre a primeira.
 
-Quatro decisoes sustentam a garantia de durabilidade:
+Cinco decisoes sustentam a garantia de durabilidade:
 
 1. **Append-only.** Gravar sempre no fim transforma "atualizar a fila" em uma escrita
    sequencial. Uma estrutura atualizada no lugar precisaria de escrita atomica de varios
@@ -156,6 +159,11 @@ Quatro decisoes sustentam a garantia de durabilidade:
    reescrito so com o que esta pendente, em arquivo temporario, com `fsync` antes do
    `rename` e `fsync` do diretorio depois. Ou o arquivo novo aparece inteiro, ou o antigo
    continua valendo.
+5. **`fsync` do diretorio na abertura.** Um `O_CREAT` deixa a entrada nova no cache do
+   diretorio, nao em disco. Sem sincroniza-la, uma queda de energia logo apos o primeiro
+   `push` levaria junto o proprio nome do journal, e a fila perderia leituras que ja tinha
+   confirmado como duraveis -- com o arquivo gravado corretamente e invisivel. O custo e um
+   `fsync` por abertura, e nao por registro.
 
 Consequencia aceita: `push` gravado e `ack` gravado sao pontos distintos, entao uma queda
 entre publicar e confirmar reapresenta a leitura. Isso e a entrega ao-menos-uma-vez do
@@ -187,6 +195,26 @@ confirma nada, e sem confirmacao o `ack` da fila nao teria em que se basear; QoS
 acrescentaria duas viagens de rede para eliminar duplicata que a sequencia ja resolve.
 `RETAIN` fica desligado: em telemetria, mensagem retida vira dado velho servido como se
 fosse atual.
+
+### Keep-alive
+
+O CONNECT anuncia um prazo de keep-alive ao broker (padrao 60 s), e a secao 3.1.2.10 da
+especificacao obriga o *cliente* a mandar um PINGREQ dentro dele: passado uma vez e meia o
+prazo sem trafego, o broker derruba a conexao por conta propria.
+
+Um coletor cuja unica fonte de trafego e a publicacao cai exatamente nessa situacao quando
+o barramento emudece -- maquina desligada, chave fora. A maquina religando encontraria a
+conexao ja morta, gastando uma reconexao e um aviso de "uplink indisponivel" que nao
+descrevem falha nenhuma.
+
+Por isso o laco principal chama `keep_alive()` nos ciclos ociosos, e o publicador manda o
+PINGREQ na **metade** do prazo anunciado: o ping precisa chegar antes de o broker desistir,
+e a folga cobre a viagem de rede e um ciclo atrasado. A resposta e conferida com
+`is_pingresp`, e nao apenas aguardada -- um broker que devolvesse outro pacote deixaria um
+byte orfao no fluxo, e o proximo PUBACK seria lido deslocado.
+
+`keep_alive()` nunca abre conexao: sem nada a publicar, sustentar um canal que nenhuma
+leitura espera so gastaria rede. Quem conecta e `publish`.
 
 ## Invariantes
 

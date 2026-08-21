@@ -83,8 +83,10 @@ classDiagram
     Reading o-- Spn
 ```
 
-Mais detalhes: [docs/OVERVIEW.md](docs/OVERVIEW.md) (visao tecnica) e
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas, formato do journal e invariantes).
+Mais detalhes: [docs/OVERVIEW.md](docs/OVERVIEW.md) (visao tecnica),
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (camadas, formato do journal e invariantes) e
+[docs/MAPA.md](docs/MAPA.md) (mapa linear da V1.0: qual arquivo age em cada passo, qual
+variavel carrega o dado e quem chama quem).
 
 ## Ecossistema
 
@@ -110,7 +112,7 @@ dele. Para a V1.0, a bancada usa `vcan` + `cansend` diretamente
 | Caso de uso do pipeline (`Collector`) | pronto |
 | Aquisicao simulada, deterministica | pronto |
 | SocketCAN/J1939 (CAN cru, decodificacao propria) | pronto |
-| MQTT 3.1.1 QoS 1 (cliente proprio) | pronto |
+| MQTT 3.1.1 QoS 1 (cliente proprio, com keep-alive) | pronto |
 | Log para journald, sinais e unidade systemd | pronto |
 | Teste de queda com `SIGKILL` em voo | pronto |
 | Metricas/Prometheus, dashboard | fora do escopo da V1.0 |

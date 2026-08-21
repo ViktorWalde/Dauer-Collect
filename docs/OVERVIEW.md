@@ -3,7 +3,9 @@
 Explicacao tecnica do DauerCollect para quem quer entender o projeto por dentro:
 desenvolvedor novo no codigo, revisor ou avaliador. Foca em stack, estrutura, modelo de
 dominio, contratos e decisoes. Para o fluxo e as camadas em detalhe, ver
-[ARCHITECTURE.md](ARCHITECTURE.md).
+[ARCHITECTURE.md](ARCHITECTURE.md); para percorrer o projeto de forma linear -- qual
+arquivo age em cada passo, qual variavel carrega o dado e quem chama quem -- ver
+[MAPA.md](MAPA.md).
 
 ## O que e
 
@@ -163,9 +165,11 @@ demonstravel aqui. `acquisition/j1939.hpp` faz isso em codigo puro, sem socket, 
 a decodificacao inteira e testavel sem interface de rede e sem privilegio.
 
 **Biblioteca de MQTT.** Um coletor so publica: nao assina topico, nao recebe mensagem.
-Isso reduz o protocolo necessario a CONNECT, PUBLISH, PUBACK, PINGREQ e DISCONNECT.
-`uplink/mqtt_codec.hpp` monta e le esses pacotes byte a byte, sem socket, e
-`MqttReadingPublisher` cuida so do transporte. O risco dessa escolha -- interpretar a
+Isso reduz o protocolo necessario a CONNECT, PUBLISH, PUBACK, PINGREQ/PINGRESP e
+DISCONNECT. `uplink/mqtt_codec.hpp` monta e le esses pacotes byte a byte, sem socket, e
+`MqttReadingPublisher` cuida so do transporte -- incluindo o keep-alive, que o laco
+principal aciona nos ciclos ociosos para que o silencio do barramento nao vire conexao
+derrubada pelo broker. O risco dessa escolha -- interpretar a
 especificacao errado e ter testes que concordam com o proprio erro -- e coberto por um job
 de CI que publica contra um Mosquitto de verdade.
 
@@ -238,7 +242,9 @@ preset com sanitizers analise um encerramento normal.
 ## Estado e proximos passos
 
 **V1.0 (MVP) fechada.** O caminho completo funciona: SocketCAN/J1939 -> fila duravel ->
-MQTT QoS 1, com log para journald, tratamento de sinais e unidade systemd. A CI cobre gcc,
+MQTT QoS 1 com keep-alive, com log para journald, tratamento de sinais e unidade systemd.
+O registro do que foi de fato exercitado, e por qual meio, esta em
+[MAPA.md](MAPA.md#12-o-que-foi-exercitado-nesta-versao). A CI cobre gcc,
 clang, sanitizers, os dois portoes estaticos, o teste de queda com `SIGKILL` e a publicacao
 contra um broker real.
 
