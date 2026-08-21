@@ -79,7 +79,12 @@ public:
   /// leitura nova achando que e repeticao.
   [[nodiscard]] auto recovered() const -> std::vector<domain::Reading>;
 
-  /// Registros descartados na abertura por CRC invalido, formato invalido ou truncamento.
+  /// Bytes descartados na abertura por CRC invalido, formato invalido ou truncamento.
+  ///
+  /// A medida e em **bytes**, e nao em registros, porque o que se corta e o rabo do
+  /// arquivo a partir da primeira linha que nao passou: uma escrita interrompida deixa
+  /// meia linha, que nao e um registro inteiro, e contar "registros" obrigaria a inventar
+  /// um numero para um pedaco que nunca chegou a ser um.
   ///
   /// Numero maior que zero significa queda no meio de uma escrita ou corrupcao real, e e
   /// exatamente o tipo de evento que precisa aparecer no log em vez de ser absorvido.

@@ -142,6 +142,15 @@ JournalReadingQueue::JournalReadingQueue(Options options)
   }
 
   try {
+    // O arquivo pode ter acabado de ser criado por este `open`. Um `O_CREAT` deixa a
+    // entrada nova no cache do diretorio, nao em disco: sem este `fsync`, uma queda de
+    // energia logo apos o primeiro `push` levaria junto o proprio nome do journal, e a
+    // fila perderia leituras que ela ja tinha confirmado como duraveis. O custo e um
+    // `fsync` por abertura, e nao por registro.
+    if (options_.sync_on_write) {
+      sync_directory(options_.path);
+    }
+
     replay();
   } catch (...) {
     ::close(descriptor_);
