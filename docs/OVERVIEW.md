@@ -5,7 +5,8 @@ desenvolvedor novo no codigo, revisor ou avaliador. Foca em stack, estrutura, mo
 dominio, contratos e decisoes. Para o fluxo e as camadas em detalhe, ver
 [ARCHITECTURE.md](ARCHITECTURE.md); para percorrer o projeto de forma linear -- qual
 arquivo age em cada passo, qual variavel carrega o dado e quem chama quem -- ver
-[MAPA.md](MAPA.md).
+[MAPA.md](MAPA.md); e para estudar o raciocinio por tras de cada funcao, com as fontes
+normativas e um roteiro, ver [ESTUDO.md](ESTUDO.md).
 
 ## O que e
 
