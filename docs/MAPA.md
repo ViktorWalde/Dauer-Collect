@@ -7,9 +7,6 @@ decisoes) nem [ARCHITECTURE.md](ARCHITECTURE.md) (camadas, formatos e invariante
 de indice executavel entre os dois, para quem precisa localizar uma funcionalidade ou
 seguir um valor atraves das camadas.
 
-Para **entender por que** cada funcao e como e, em vez de apenas onde ela esta, o percurso
-e [ESTUDO.md](ESTUDO.md).
-
 Convencao usada aqui: `arquivo:simbolo` aponta o lugar exato. Os caminhos sao relativos a
 raiz do repositorio.
 

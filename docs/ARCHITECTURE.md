@@ -4,8 +4,7 @@ DauerCollect e organizado para manter a regra de negocio longe das bordas instav
 hardware, arquivo, rede e sistema operacional.
 
 Para percorrer o projeto de forma linear -- qual arquivo age em cada passo, qual variavel
-carrega o dado e quem chama quem -- ver [MAPA.md](MAPA.md). Para o raciocinio por tras de
-cada funcao, com as fontes normativas de MQTT, J1939 e POSIX, ver [ESTUDO.md](ESTUDO.md).
+carrega o dado e quem chama quem -- ver [MAPA.md](MAPA.md).
 
 O dominio sabe representar uma leitura. Ele nao sabe abrir uma interface CAN, gravar
 em disco, publicar MQTT ou rodar como servico. Essas partes entram por portas pequenas

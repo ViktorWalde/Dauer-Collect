@@ -61,3 +61,7 @@ core
 /.aider*
 /.cursorrules
 /.github/copilot-instructions.md
+
+# Material de estudo pessoal, mantido fora do repositorio publico de proposito.
+# O arquivo continua em docs/ na maquina de quem estuda; ele so nao e versionado.
+docs/ESTUDO.md

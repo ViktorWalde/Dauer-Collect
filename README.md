@@ -90,7 +90,6 @@ Documentacao, em ordem de profundidade:
 | [docs/OVERVIEW.md](docs/OVERVIEW.md) | visao tecnica: stack, dominio, contratos e decisoes |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | camadas, formato do journal, contrato MQTT e invariantes |
 | [docs/MAPA.md](docs/MAPA.md) | mapa de consulta: qual arquivo age em cada passo, qual variavel carrega o dado, quem chama quem |
-| [docs/ESTUDO.md](docs/ESTUDO.md) | estudo dirigido: o raciocinio por tras de cada funcao, com as fontes normativas e um roteiro |
 
 ## Ecossistema
 
