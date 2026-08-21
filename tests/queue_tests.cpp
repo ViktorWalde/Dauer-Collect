@@ -11,7 +11,6 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
-#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -142,8 +141,14 @@ auto journal_rejects_a_record_with_a_flipped_byte(TestRunner& runner) -> void {
   // linha. So o CRC pega esse caso: o JSON continua valido, e o valor bruto vira outro.
   std::string content;
   {
-    std::ifstream input{options.path, std::ios::binary};
-    content.assign(std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{});
+    // Leitura por tamanho, e nao por `istreambuf_iterator`: em -O3 o GCC 14 inlina o
+    // caminho do iterador ate dentro da libstdc++ e dispara `-Wnull-dereference` la,
+    // sobre codigo que nao e deste repositorio. Com `-Werror` isso reprova o preset
+    // release inteiro. `seekg`/`read` faz a mesma coisa sem passar por esse caminho.
+    std::ifstream input{options.path, std::ios::binary | std::ios::ate};
+    content.resize(static_cast<std::size_t>(input.tellg()));
+    input.seekg(0);
+    input.read(content.data(), static_cast<std::streamsize>(content.size()));
   }
 
   const auto second_line = content.find('\n') + 1;
