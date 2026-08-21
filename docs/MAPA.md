@@ -146,6 +146,7 @@ em um lugar so, e nenhuma camada abaixo dele sabe que existe alternativa.
 | Caminho | Papel |
 |---|---|
 | `CMakeLists.txt` | build, avisos como erro, sanitizers, portoes `format`/`check-format`/`tidy`/`gates` |
+| `scripts/ci-local.sh` | roda a matriz da CI em container `ubuntu:24.04`, sem tocar o `build/` local |
 | `CMakePresets.json` | presets `debug`, `debug-clang`, `debug-asan`, `debug-tidy`, `release` e workflows |
 | `.clang-format`, `.clang-tidy`, `.clangd`, `.editorconfig` | estilo, analise estatica, indice do editor |
 | `.github/workflows/ci.yml` | gcc/clang/release, sanitizers, broker real, portoes estaticos |
@@ -666,6 +667,12 @@ compilador C++23 e -- para os portoes estaticos -- clang-format e clang-tidy 19+
 | `cmake --workflow --preset gates` | build, testes e os dois portoes estaticos |
 | `ctest --preset debug -L unit` | so as suites de unidade |
 | `ctest --preset debug -L integration` | so o teste de queda |
+| `scripts/ci-local.sh` | a matriz da CI inteira, em container `ubuntu:24.04` |
+
+`scripts/ci-local.sh` existe porque a CI roda sobre o clang 18 do Ubuntu 24.04 e a maquina
+de desenvolvimento raramente e essa; o mesmo arquivo pode passar localmente e reprovar la.
+Ele le as versoes fixadas de clang-format e clang-tidy do proprio `ci.yml`, para nao criar
+uma segunda lista de versoes que possa divergir da primeira.
 
 ### Suites
 

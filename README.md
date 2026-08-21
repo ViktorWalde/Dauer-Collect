@@ -186,6 +186,28 @@ Rotina antes de fechar uma mudanca -- build, testes e os dois portoes estaticos:
 cmake --workflow --preset gates
 ```
 
+### Rodando a CI localmente
+
+A CI executa em `ubuntu-24.04`, com o g++-14 e o clang do proprio distro (18). Uma maquina
+de desenvolvimento raramente e essa -- em Debian 13 o clang e o 19 --, e o mesmo arquivo
+pode passar aqui e reprovar la. [`scripts/ci-local.sh`](scripts/ci-local.sh) tira essa
+diferenca do caminho: roda a matriz inteira dentro de um container `ubuntu:24.04`, com as
+mesmas versoes fixadas de clang-format e clang-tidy, lidas do proprio workflow.
+
+```bash
+scripts/ci-local.sh              # os seis jobs, na ordem da CI
+scripts/ci-local.sh gates        # so os portoes estaticos
+scripts/ci-local.sh debug mqtt   # os jobs listados
+```
+
+Precisa apenas de docker no host. Nao toca o `build/` local (a arvore entra no container
+por tar, sem `build/` nem `.git/`) e sobe o broker do job de MQTT numa rede propria, sem
+ocupar a porta 1883. A imagem e construida uma vez; depois disso um job isolado leva menos
+de um minuto.
+
+Diferenca deliberada em relacao a CI: ela enxerga o commit enviado, e o script enxerga a
+arvore de trabalho -- e o que o torna util antes de commitar.
+
 ## Rodando
 
 Sem argumento nenhum, o coletor sobe com fonte simulada e broker em `127.0.0.1:1883`:
