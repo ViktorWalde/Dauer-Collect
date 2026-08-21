@@ -134,9 +134,19 @@ offline() {
   kill "$injector" 2>/dev/null || true
   wait "$injector" 2>/dev/null || true
 
+  # Conta as linhas de `push`, e nao as linhas do arquivo: um journal tambem carrega
+  # marcas de confirmacao, e `wc -l` so acerta enquanto o broker esteve fora o tempo todo.
   local pending
-  pending=$(wc -l < "$JOURNAL")
+  pending=$(grep -c '^P ' "$JOURNAL" 2>/dev/null || true)
+  pending=${pending:-0}
   log "acumulado em disco: $pending registro(s)"
+
+  # Sem quadro nenhum no barramento nao ha backlog a demonstrar, e `mosquitto_sub -C 0`
+  # esperaria para sempre. Interface parada e erro de bancada, nao resultado do teste.
+  if [[ "$pending" -eq 0 ]]; then
+    printf 'nada foi coletado de %s; a interface esta recebendo quadros?\n' "$INTERFACE" >&2
+    exit 1
+  fi
 
   log "broker de volta: o backlog deve escoar em ordem"
   start_broker
