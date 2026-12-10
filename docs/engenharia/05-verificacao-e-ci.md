@@ -172,6 +172,7 @@ diferencas, e o principio 2 ja da a equivalencia sem ele.
 
 ```mermaid
 flowchart LR
+    I["image<br/>ci/image por arquitetura<br/>(amd64, arm64), com cache"] --> S
     S["static<br/>format, tidy, cppcheck,<br/>camadas, actionlint, shellcheck"] --> B
     B["build-test<br/>gcc debug | clang debug | gcc release<br/>| aarch64 (runner arm64)"] --> D & F & C & X
     D["dinamica<br/>asan+ubsan | ubsan estrito<br/>| valgrind | hardened"]
@@ -181,6 +182,12 @@ flowchart LR
     D & F & C & X --> V["coverage<br/>piso + catraca"]
     V --> OK(["ci-ok<br/>unico check obrigatorio"])
 ```
+
+`image` vem antes de tudo e tem timeout proprio (45 min). Com o cache do Actions ele dura
+segundos; quando `ci/image` muda, a construcao depende de `snapshot.ubuntu.com`, que na
+primeira execucao levou 16 minutos para entregar os pacotes ao runner. Dentro do `static`,
+essa espera consumia o timeout de 20 minutos dele e uma lentidao do servidor aparecia como
+falha do codigo.
 
 `ci-ok` depende de todos e falha se qualquer um falhar ou for pulado. Ter **um** check
 obrigatorio, e nao a lista de jobs, evita que um job renomeado deixe de ser exigido sem

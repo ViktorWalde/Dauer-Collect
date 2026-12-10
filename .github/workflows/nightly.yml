@@ -16,8 +16,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Mesmo motivo do job `image` em ci.yml: sem ele, os dez jobs abaixo construiriam a imagem
+  # ao mesmo tempo quando o cache falta, cada um pedindo os pacotes ao snapshot.
+  image:
+    name: imagem
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-image
+
   nightly:
     name: ${{ matrix.job }}
+    needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:

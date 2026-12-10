@@ -23,9 +23,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A imagem e construida uma vez por arquitetura, antes de tudo, e fica no cache do Actions
+  # para os demais jobs. Separada porque, quando ci/image muda, a construcao depende do
+  # snapshot.ubuntu.com, que no runner chegou a levar 16 minutos para entregar os pacotes
+  # (primeira execucao, 2026-12-10). Dentro do static isso consumia o timeout dele e uma
+  # lentidao do servidor virava falha falsa. Aqui ela tem orcamento proprio; com cache, o
+  # job dura segundos.
+  image:
+    name: imagem ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-image
+
   # Primeiro os portoes estaticos, que sao baratos: formatacao errada nao gasta a matriz.
   static:
     name: static
+    needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -90,7 +115,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [static, build-test]
+    needs: [image, static, build-test]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -100,8 +125,9 @@ jobs:
       # um `needs` que falhou deixaria este job "skipped", e skipped conta como aprovado.
       - name: Todos os jobs passaram
         env:
+          IMAGE: ${{ needs.image.result }}
           STATIC: ${{ needs.static.result }}
           BUILD_TEST: ${{ needs.build-test.result }}
         run: |
-          echo "static=${STATIC} build-test=${BUILD_TEST}"
-          [[ "${STATIC}" == "success" && "${BUILD_TEST}" == "success" ]]
+          echo "image=${IMAGE} static=${STATIC} build-test=${BUILD_TEST}"
+          [[ "${IMAGE}" == "success" && "${STATIC}" == "success" && "${BUILD_TEST}" == "success" ]]
