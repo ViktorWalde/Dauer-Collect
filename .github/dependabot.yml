@@ -1,0 +1,17 @@
+# Atualizacoes que chegam como PR e passam pela CI como qualquer outra mudanca.
+#   - actions: as referencias sao SHA fixo; o Dependabot troca o SHA e o comentario de versao.
+#   - docker: o digest da imagem base em ci/image/Dockerfile.
+# O snapshot do apt (UBUNTU_SNAPSHOT) e os pinos de static-tools.txt sobem a mao, por PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/ci-image"]
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /ci/image
+    schedule:
+      interval: weekly

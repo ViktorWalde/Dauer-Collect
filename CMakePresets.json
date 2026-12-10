@@ -51,6 +51,33 @@
       }
     },
     {
+      "name": "debug-hardened",
+      "displayName": "Debug com libstdc++ em modo depuracao, FORTIFY e pilha endurecida",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/debug-hardened",
+      "cacheVariables": {
+        "DAUERCOLLECT_ENABLE_HARDENING": "ON"
+      }
+    },
+    {
+      "name": "debug-valgrind",
+      "displayName": "Debug com cada teste sob Valgrind memcheck",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/debug-valgrind",
+      "cacheVariables": {
+        "CMAKE_CROSSCOMPILING_EMULATOR": "valgrind;--tool=memcheck;--error-exitcode=97;--leak-check=full;--show-leak-kinds=definite,indirect;--errors-for-leak-kinds=definite,indirect;--track-origins=yes;--child-silent-after-fork=yes;--quiet"
+      }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Cobertura por fonte (clang + llvm-cov)",
+      "inherits": "debug-clang",
+      "binaryDir": "${sourceDir}/build/coverage",
+      "cacheVariables": {
+        "DAUERCOLLECT_ENABLE_COVERAGE": "ON"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release rigoroso",
       "inherits": "base",
@@ -86,6 +113,24 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "debug-hardened",
+      "configurePreset": "debug-hardened"
+    },
+    {
+      "name": "debug-valgrind",
+      "configurePreset": "debug-valgrind"
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage"
+    },
+    {
+      "name": "debug-cppcheck",
+      "displayName": "Analise estatica com cppcheck",
+      "configurePreset": "debug",
+      "targets": ["cppcheck"]
     }
   ],
   "testPresets": [
@@ -122,6 +167,33 @@
       "configurePreset": "release",
       "output": {
         "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug-hardened",
+      "configurePreset": "debug-hardened",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "debug-valgrind",
+      "configurePreset": "debug-valgrind",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "timeout": 900
+      }
+    },
+    {
+      "name": "coverage",
+      "configurePreset": "coverage",
+      "output": {
+        "outputOnFailure": true
+      },
+      "environment": {
+        "LLVM_PROFILE_FILE": "${sourceDir}/build/coverage/profiles/%p-%m.profraw"
       }
     }
   ],
@@ -170,6 +242,33 @@
         { "type": "build", "name": "debug" },
         { "type": "test", "name": "debug" },
         { "type": "build", "name": "debug-gates" }
+      ]
+    },
+    {
+      "name": "debug-hardened",
+      "displayName": "Configure, build e teste com libstdc++ em modo depuracao e binario endurecido",
+      "steps": [
+        { "type": "configure", "name": "debug-hardened" },
+        { "type": "build", "name": "debug-hardened" },
+        { "type": "test", "name": "debug-hardened" }
+      ]
+    },
+    {
+      "name": "debug-valgrind",
+      "displayName": "Configure, build e teste com cada executavel sob Valgrind memcheck",
+      "steps": [
+        { "type": "configure", "name": "debug-valgrind" },
+        { "type": "build", "name": "debug-valgrind" },
+        { "type": "test", "name": "debug-valgrind" }
+      ]
+    },
+    {
+      "name": "coverage",
+      "displayName": "Configure, build e teste instrumentado para cobertura (relatorio: ci/jobs/coverage.sh)",
+      "steps": [
+        { "type": "configure", "name": "coverage" },
+        { "type": "build", "name": "coverage" },
+        { "type": "test", "name": "coverage" }
       ]
     }
   ]

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Confere a formatacao so dos arquivos C++ do commit. Rapido de proposito (< 5 s): o
+# veredito completo e da CI; aqui so se evita mandar para ela o que o formatador ja acusaria.
+#
+# A versao de referencia do clang-format e a de ci/image/static-tools.txt. Versao diferente
+# no host pode discordar; nesse caso vale `ci/run-local.sh static`.
+set -euo pipefail
+
+mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- '*.cpp' '*.hpp')
+[[ ${#files[@]} -gt 0 ]] || exit 0
+
+command -v clang-format >/dev/null 2>&1 || {
+  echo "pre-commit: clang-format ausente; pulando (a CI confere)" >&2
+  exit 0
+}
+
+if ! clang-format --dry-run --Werror "${files[@]}"; then
+  echo "pre-commit: formatacao divergente; rode 'cmake --build --preset debug --target format'" >&2
+  exit 1
+fi

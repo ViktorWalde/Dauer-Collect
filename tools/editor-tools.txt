@@ -1,0 +1,8 @@
+# clangd do editor na mesma versao do clang-tidy da CI (ci/image/static-tools.txt).
+#
+# O clangd traz um clang-tidy embutido. Com o clangd do sistema (23 neste host), o editor
+# acusava diagnosticos que o portao da CI (clang-tidy 21.1.6) nao acusa -- editor e portao
+# discordando sobre o mesmo arquivo. Ao subir clang-tidy na CI, subir este pino junto.
+clangd==21.1.6 \
+    --hash=sha256:e40748c9127ec9397066f6f11ef0de5f96d4ed7dcbcd2757c1eb632a1d624991 \
+    --hash=sha256:22cab237cb81e330c9d4977159e917b83a56d45b9a183ccf8a1db8d7fa9ab506

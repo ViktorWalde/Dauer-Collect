@@ -146,10 +146,12 @@ em um lugar so, e nenhuma camada abaixo dele sabe que existe alternativa.
 | Caminho | Papel |
 |---|---|
 | `CMakeLists.txt` | build, avisos como erro, sanitizers, portoes `format`/`check-format`/`tidy`/`gates` |
-| `scripts/ci-local.sh` | roda a matriz da CI em container `ubuntu:24.04`, sem tocar o `build/` local |
+| `ci/run-local.sh`, `ci/jobs/`, `ci/image/` | jobs da CI em scripts, na imagem fixada; o mesmo ponto de entrada no host e no Actions |
+| `scripts/ci-local.sh` | atalho para `ci/run-local.sh`, com os nomes antigos de job |
 | `CMakePresets.json` | presets `debug`, `debug-clang`, `debug-asan`, `debug-tidy`, `release` e workflows |
 | `.clang-format`, `.clang-tidy`, `.clangd`, `.editorconfig` | estilo, analise estatica, indice do editor |
-| `.github/workflows/ci.yml` | gcc/clang/release, sanitizers, broker real, portoes estaticos |
+| `.github/workflows/ci.yml` | static, depois matriz (gcc, clang, release, arm64, asan, hardened, valgrind, cobertura, mqtt) e `ci-ok` |
+| `.github/workflows/nightly.yml`, `security.yml` | matriz completa + caca a intermitencia; CodeQL |
 | `packaging/dauercollect.service` | unidade systemd com `Restart=always`, `StateDirectory` e endurecimento |
 | `scripts/vcan-demo.sh` | bancada completa sem hardware: `setup`, `run`, `offline`, `teardown` |
 | `scripts/mqtt-e2e-check.sh` | verificacao do uplink contra um broker existente |
@@ -665,14 +667,17 @@ compilador C++23 e -- para os portoes estaticos -- clang-format e clang-tidy 19+
 | `cmake --workflow --preset debug-asan` | address + undefined sanitizer |
 | `cmake --workflow --preset release` | `-O3 -DNDEBUG`, mesmos avisos como erro |
 | `cmake --workflow --preset gates` | build, testes e os dois portoes estaticos |
+| `cmake --workflow --preset debug-hardened` | libstdc++ em modo depuracao, FORTIFY, pilha endurecida |
+| `cmake --workflow --preset debug-valgrind` | cada teste sob Valgrind memcheck |
+| `cmake --workflow --preset coverage` | build instrumentado; o relatorio sai de `ci/jobs/coverage.sh` |
 | `ctest --preset debug -L unit` | so as suites de unidade |
 | `ctest --preset debug -L integration` | so o teste de queda |
-| `scripts/ci-local.sh` | a matriz da CI inteira, em container `ubuntu:24.04` |
+| `ci/run-local.sh pr` | o conjunto do PR, na imagem fixada da CI |
 
-`scripts/ci-local.sh` existe porque a CI roda sobre o clang 18 do Ubuntu 24.04 e a maquina
-de desenvolvimento raramente e essa; o mesmo arquivo pode passar localmente e reprovar la.
-Ele le as versoes fixadas de clang-format e clang-tidy do proprio `ci.yml`, para nao criar
-uma segunda lista de versoes que possa divergir da primeira.
+`ci/run-local.sh` existe porque a CI roda sobre o GCC 14 e o clang 18 do Ubuntu 24.04 e a
+maquina de desenvolvimento raramente e essa. Os jobs sao scripts em `ci/jobs/`, executados
+na imagem de `ci/image/`; o GitHub Actions chama o mesmo script, entao nao existe uma
+segunda descricao dos jobs que possa divergir da primeira.
 
 ### Suites
 

@@ -1,0 +1,9 @@
+# Piso de cobertura da biblioteca (src/ e include/), lido por ci/jobs/coverage.sh.
+#
+# Catraca: so sobe, por PR. Valor = medicao na imagem da CI, arredondada para baixo. A
+# medicao e reproduzivel: toolchain fixada e testes deterministicos (30 repeticoes em ordem
+# aleatoria sem divergencia, 2026-12-10).
+#
+# Medido em 2026-12-10 (M0): linhas 90.33%, ramos 78.87%, funcoes 97.96%, regioes 92.05%.
+LINES_FLOOR=90
+BRANCHES_FLOOR=78
