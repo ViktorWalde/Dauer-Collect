@@ -39,6 +39,9 @@ RUN apt-get update -qq \
 # quando o snapshot falha -- isso trocaria as dependencias em silencio. Na CI o snapshot so
 # e consultado quando ci/image muda ou o cache da imagem expira.
 #
+# Este passo roda sem -qq: quando o snapshot fica lento, o log precisa mostrar qual
+# download parou e em qual tentativa estava (primeira execucao no GitHub, 2026-12-10).
+#
 # Para subir a toolchain: trocar as versoes abaixo e UBUNTU_SNAPSHOT no mesmo PR.
 ARG GCC_VERSION=14.2.0-4ubuntu2~24.04.1
 ARG LLVM_VERSION=1:18.1.3-1ubuntu1
@@ -56,8 +59,8 @@ RUN printf '%s\n' \
  && if [ "${TARGETARCH:-amd64}" = "amd64" ]; then \
       printf 'APT::Snapshot "%s";\n' "${UBUNTU_SNAPSHOT}" > /etc/apt/apt.conf.d/50snapshot; \
     fi \
- && apt-get update -qq \
- && apt-get install -y -qq --no-install-recommends \
+ && apt-get update \
+ && apt-get install -y -q --no-install-recommends \
       "g++-14=${GCC_VERSION}" "libstdc++-14-dev=${GCC_VERSION}" \
       "clang-18=${LLVM_VERSION}" "libclang-rt-18-dev=${LLVM_VERSION}" "llvm-18=${LLVM_VERSION}" \
       "cmake=${CMAKE_VERSION}" "valgrind=${VALGRIND_VERSION}" "cppcheck=${CPPCHECK_VERSION}" \
