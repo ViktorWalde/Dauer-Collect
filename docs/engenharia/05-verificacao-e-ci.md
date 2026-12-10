@@ -4,7 +4,8 @@ Como o projeto prova que cumpre [02](02-requisitos.md) e trata cada falha de
 [03](03-modelo-de-falhas.md). Esta e a **rede de seguranca do incremento M0**: ela existe
 antes de qualquer mudanca de C++ (RNF-64).
 
-Status: **desenho para revisao**. Nada implementado ainda.
+Status: **implementado no M0** (PR #1). A protecao da `main` (regra 1) e configurada no GitHub,
+fora do repositorio.
 
 ## 1. Regras da disciplina
 
