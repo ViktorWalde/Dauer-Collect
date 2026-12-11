@@ -136,7 +136,11 @@ chrono.h:231: runtime error: signed integer overflow: -62167219200000 * 1000000
 ```
 
 Na pratica, `0000-01-01T00:00:00.000Z` era lido como `1753-08-29T22:43:41.128Z`. E alcancavel a
-partir do disco (registro com CRC valido e ano fora do intervalo). Correcao pronta, congelada.
+partir do disco (registro com CRC valido e ano fora do intervalo).
+
+**Corrigido no M1:** o parser recusa o que o relogio nao representa. O teste
+"timestamp nunca volta como outro instante (D-06)", em `tests/domain_tests.cpp`, reprovava
+antes da correcao.
 
 ### D-07 [Alto] O codificador MQTT trunca campos de tamanho em silencio -- encontrado por fuzz
 
@@ -146,7 +150,13 @@ partir do disco (registro com CRC valido e ano fora do intervalo). Correcao pron
   continuacao ligado no ultimo -- ilegivel.
 
 `Equipment` nao limita o tamanho da identidade, entao `--fleet` gigante chega ao codificador.
-Correcao pronta, congelada. Falta decidir o limite na fronteira do dominio (ver RF-13).
+**Codificador corrigido no M1:** ele recusa com `std::length_error`, e `publish` traduz a
+recusa em falha de entrega, com a leitura retida na fila. O teste "codec recusa tamanho que
+o protocolo nao declara (D-07)", em `tests/uplink_tests.cpp`, reprovava antes da correcao.
+
+**Continua aberto:** o limite na fronteira do dominio (RF-13). Ate la, uma identidade longa
+demais faz toda publicacao falhar com erro explicito e a fila crescer, em vez de mandar
+pacote corrompido ao broker.
 
 ### D-08 [Alto] Instante de aquisicao vem de um relogio que o alvo nao tem
 
@@ -312,6 +322,10 @@ CI: sete alvos de fuzz com propriedades e corpus semente, presets de verificacao
 estrito, hardening, Valgrind, cobertura, libFuzzer) e as correcoes de D-06 e D-07. Nada disso
 deve entrar antes de a CI descrita em [05](05-verificacao-e-ci.md) existir; entrara por PR,
 passando por ela.
+
+No M1 entraram primeiro as correcoes de D-06 e D-07, cada uma com o teste que reprovava sem
+ela. Os alvos de fuzz, o corpus e os presets que faltam (UBSan estrito, libFuzzer) seguem no
+stash ate o PR seguinte; hardening, Valgrind e cobertura ja vieram no M0.
 
 ## Leitura do conjunto
 

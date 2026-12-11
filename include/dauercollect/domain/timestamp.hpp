@@ -30,6 +30,10 @@ using Timestamp = std::chrono::system_clock::time_point;
 /// mentir sobre o instante da aquisicao. Aceita apenas o formato exato do contrato
 /// (`YYYY-MM-DDThh:mm:ss.mmmZ`); qualquer outra coisa e registro corrompido, e a resposta
 /// e `std::nullopt` em vez de excecao, porque disco corrompido e dado esperado.
+///
+/// Tambem recusa instante bem escrito que `Timestamp` nao representa. Na libstdc++ o
+/// `system_clock` conta nanossegundos em 64 bits, o que cobre so de 1677-09-21 a
+/// 2262-04-11; converter `0000-01-01` sem conferir e estouro de inteiro com sinal.
 [[nodiscard]] auto parse_iso8601_utc(std::string_view text) -> std::optional<Timestamp>;
 
 } // namespace dauercollect::domain

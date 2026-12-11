@@ -62,6 +62,9 @@ struct ConnectOptions final {
 /// modo classico de um cliente MQTT escrito a mao funcionar em teste e falhar em campo:
 /// payloads pequenos cabem em um byte e escondem o bug ate a primeira mensagem com mais
 /// de 127 bytes.
+///
+/// Lanca `std::length_error` acima do teto: quatro bytes nao comportam o valor, e
+/// codifica-lo assim mesmo produziria um varint que nenhum broker consegue ler.
 [[nodiscard]] auto encode_remaining_length(std::size_t length) -> PacketBytes;
 
 /// Resultado de decodificar um comprimento restante.
@@ -80,6 +83,9 @@ struct RemainingLength final {
     -> std::optional<RemainingLength>;
 
 /// Monta o pacote CONNECT.
+///
+/// Lanca `std::length_error` se identificador, usuario ou senha passarem de 65 535 bytes,
+/// o maximo que o prefixo de tamanho de 16 bits do MQTT consegue declarar.
 [[nodiscard]] auto encode_connect(const ConnectOptions& options) -> PacketBytes;
 
 /// Monta um PUBLISH com QoS 1.
@@ -87,6 +93,9 @@ struct RemainingLength final {
 /// QoS 1 e o unico nivel coerente com o resto do desenho: QoS 0 nao confirma nada, e sem
 /// confirmacao o `ack` da fila nao teria em que se basear; QoS 2 acrescentaria duas
 /// viagens de rede para eliminar duplicata que o consumidor ja resolve por sequencia.
+///
+/// Lanca `std::length_error` se o topico passar de 65 535 bytes ou o pacote inteiro passar
+/// do teto do comprimento restante.
 [[nodiscard]] auto encode_publish(std::string_view topic, std::string_view payload,
                                   std::uint16_t packet_identifier) -> PacketBytes;
 

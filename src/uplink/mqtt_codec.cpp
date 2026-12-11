@@ -2,8 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string_view>
 
 namespace dauercollect::uplink {
@@ -15,6 +17,12 @@ constexpr std::size_t max_remaining_length_bytes = 4;
 constexpr std::uint8_t continuation_bit = 0x80U;
 constexpr std::uint8_t varint_value_mask = 0x7FU;
 
+/// Maior comprimento restante que cabe em quatro bytes de varint (secao 2.2.3).
+constexpr std::size_t max_remaining_length = 268'435'455;
+
+/// Maior campo de texto que o prefixo de 16 bits consegue declarar (secao 1.5.3).
+constexpr std::size_t max_string_length = 0xFFFF;
+
 /// Cabecalho fixo: tipo nos 4 bits altos, flags nos 4 baixos.
 [[nodiscard]] constexpr auto fixed_header(PacketType type, std::uint8_t flags) noexcept
     -> std::uint8_t {
@@ -24,6 +32,15 @@ constexpr std::uint8_t varint_value_mask = 0x7FU;
 /// Campo de tamanho variavel do MQTT: dois bytes de tamanho, big-endian, seguidos dos
 /// bytes. E o mesmo formato para topico, identificador de cliente e credenciais.
 auto append_string(PacketBytes& packet, std::string_view value) -> void {
+  // Sem esta recusa, o `static_cast` abaixo truncava o tamanho em silencio: um topico de
+  // 65 536 bytes era declarado com tamanho 0, e o broker lia o proprio topico como o resto
+  // do pacote. Achado pelo alvo de fuzz `mqtt_codec`. Quem chama (`publish`) traduz a
+  // excecao em falha de entrega, que e o contrato da porta.
+  if (value.size() > max_string_length) {
+    throw std::length_error{std::format("campo MQTT de {} bytes passa do limite de {}",
+                                        value.size(), max_string_length)};
+  }
+
   const auto length = static_cast<std::uint16_t>(value.size());
   packet.push_back(static_cast<std::uint8_t>(length >> 8U));
   packet.push_back(static_cast<std::uint8_t>(length & 0xFFU));
@@ -61,6 +78,13 @@ auto append_string(PacketBytes& packet, std::string_view value) -> void {
 } // namespace
 
 auto encode_remaining_length(std::size_t length) -> PacketBytes {
+  // O laco abaixo para em quatro bytes. Acima do teto, o quarto byte saia com o bit de
+  // continuacao ligado e o valor truncado: um varint que nenhum decodificador aceita.
+  if (length > max_remaining_length) {
+    throw std::length_error{
+        std::format("comprimento restante {} passa do limite de {}", length, max_remaining_length)};
+  }
+
   PacketBytes encoded;
 
   // O laco sempre gera pelo menos um byte, inclusive para comprimento zero: PINGREQ e
