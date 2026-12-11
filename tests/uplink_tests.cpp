@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <format>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -143,6 +144,61 @@ auto publish_uses_qos_one_and_carries_the_identifier(TestRunner& runner) -> void
                 "o identificador do pacote deve seguir o topico, em big-endian");
 }
 
+// D-07. O prefixo de tamanho dos campos de texto tem 16 bits (secao 1.5.3) e o comprimento
+// restante cabe em quatro bytes de varint (secao 2.2.3). Antes da correcao, passar disso nao
+// dava erro: um topico de 65 536 bytes saia declarado com tamanho 0, e o broker lia o proprio
+// topico como o resto do pacote; acima do teto, o varint saia ilegivel.
+auto codec_refuses_lengths_the_protocol_cannot_declare(TestRunner& runner) -> void {
+  using dauercollect::uplink::ConnectOptions;
+  using dauercollect::uplink::decode_remaining_length;
+  using dauercollect::uplink::encode_connect;
+  using dauercollect::uplink::encode_publish;
+  using dauercollect::uplink::encode_remaining_length;
+
+  constexpr std::size_t max_string_length = 0xFFFF;
+  constexpr std::size_t max_remaining_length = 268'435'455;
+  const std::string longest(max_string_length, 't');
+  const std::string too_long(max_string_length + 1, 't');
+
+  // O maior topico declaravel passa, com o tamanho certo no prefixo.
+  const auto accepted = encode_publish(longest, "{}", 1U);
+  const auto header = decode_remaining_length(std::span{accepted}.subspan(1));
+  const auto prefix = 1 + (header.has_value() ? header->byte_count : 0);
+
+  runner.expect(header.has_value() && accepted[prefix] == 0xFFU && accepted[prefix + 1] == 0xFFU,
+                "topico de 65 535 bytes deve sair com esse tamanho no prefixo");
+
+  runner.expect_throws<std::length_error>(
+      [&] { static_cast<void>(encode_publish(too_long, "{}", 1U)); },
+      "topico de 65 536 bytes deve ser recusado, nao declarado com tamanho 0");
+
+  ConnectOptions long_client;
+  long_client.client_id = too_long;
+  runner.expect_throws<std::length_error>(
+      [&] { static_cast<void>(encode_connect(long_client)); },
+      "identificador de cliente longo demais deve ser recusado");
+
+  ConnectOptions long_username;
+  long_username.client_id = "dc";
+  long_username.username = too_long;
+  runner.expect_throws<std::length_error>([&] { static_cast<void>(encode_connect(long_username)); },
+                                          "usuario longo demais deve ser recusado");
+
+  ConnectOptions long_password;
+  long_password.client_id = "dc";
+  long_password.username = "u";
+  long_password.password = too_long;
+  runner.expect_throws<std::length_error>([&] { static_cast<void>(encode_connect(long_password)); },
+                                          "senha longa demais deve ser recusada");
+
+  runner.expect(encode_remaining_length(max_remaining_length) ==
+                    PacketBytes{0xFFU, 0xFFU, 0xFFU, 0x7FU},
+                "o maior comprimento restante cabe em quatro bytes");
+  runner.expect_throws<std::length_error>(
+      [&] { static_cast<void>(encode_remaining_length(max_remaining_length + 1)); },
+      "comprimento acima do teto deve ser recusado, nao codificado ilegivel");
+}
+
 auto connack_and_puback_are_read_strictly(TestRunner& runner) -> void {
   using dauercollect::uplink::ConnectReturnCode;
   using dauercollect::uplink::decode_connack;
@@ -222,6 +278,8 @@ auto main() -> int {
              connect_sends_the_password_only_with_a_username);
   runner.run("PUBLISH usa QoS 1 e carrega identificador",
              publish_uses_qos_one_and_carries_the_identifier);
+  runner.run("codec recusa tamanho que o protocolo nao declara (D-07)",
+             codec_refuses_lengths_the_protocol_cannot_declare);
   runner.run("CONNACK e PUBACK sao lidos com rigor", connack_and_puback_are_read_strictly);
   runner.run("PINGREQ e DISCONNECT nao tem corpo", pingreq_and_disconnect_have_no_body);
   runner.run("PINGRESP e reconhecido com rigor", pingresp_is_recognised_strictly);
