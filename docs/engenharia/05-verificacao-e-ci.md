@@ -179,7 +179,7 @@ flowchart LR
     S["static<br/>format, tidy, cppcheck,<br/>camadas, actionlint, shellcheck"] --> B
     B["build-test<br/>gcc debug | clang debug | gcc release<br/>| aarch64 (runner arm64)"] --> D & F & C & X
     D["dinamica<br/>asan+ubsan | ubsan estrito<br/>| valgrind | hardened"]
-    F["fuzz-regression<br/>+ campanha curta de semente fixa"]
+    F["fuzz-regression<br/>corpus em cada variante<br/>de build-test"]
     C["contrato<br/>Mosquitto | (M5) DDS"]
     X["falha + crash enumerado"]
     D & F & C & X --> V["coverage<br/>piso + catraca"]
@@ -195,6 +195,21 @@ falha do codigo.
 `ci-ok` depende de todos e falha se qualquer um falhar ou for pulado. Ter **um** check
 obrigatorio, e nao a lista de jobs, evita que um job renomeado deixe de ser exigido sem
 ninguem perceber.
+
+O `fuzz-regression` nao e job proprio: cada alvo de `fuzz/` vira teste do CTest (rotulo
+`fuzz`), que roda o corpus versionado inteiro pelo executor de `fuzz/support/`, em toda
+variante de `build-test` -- gcc, clang, arm64, ASan+UBSan, libstdc++ debug e Valgrind. O
+desenho anterior previa tambem uma campanha curta de semente fixa no PR. Medido em
+2026-12-11 (libFuzzer do clang 23, ASan+UBSan, `-seed=1 -runs=5000`, tres execucoes por
+alvo), a semente fixa nao reproduz a campanha: o libFuzzer recarrega o corpus por tempo e
+alimenta a mutacao com operandos de comparacao, que incluem enderecos, e o ASLR os muda a
+cada execucao. Com `-reload=0 -use_cmp=0`, `config` e `journal_record` passaram a
+reproduzir, mas `mqtt_codec` ainda deu dois resultados em oito execucoes, por uma fonte nao
+isolada; desligar o ASLR (`setarch -R`) e barrado pelo seccomp do Docker e ainda dependeria
+do ambiente de cada maquina. Um portao que as vezes reprova o mesmo codigo viola a regra de
+determinismo, entao a exploracao fica so no `nightly.yml` (a campanha ainda nao esta la), e
+todo achado dela entra no corpus minimizado, onde vira regressao deterministica. Para
+explorar localmente, o preset `fuzz` compila os alvos com libFuzzer, ASan e UBSan.
 
 ### 4.3 Endurecimento dos workflows
 
