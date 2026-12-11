@@ -19,6 +19,7 @@ operacao.** O caminho feliz e um caso particular.
 | 05 | [Verificacao e CI](05-verificacao-e-ci.md) | Como se prova cada requisito; CI local e GitHub Actions |
 | 06 | [Ambiente](06-ambiente.md) | VS Code, toolchain, ferramentas -- local e reproduzivel |
 | 07 | [Estrutura de pastas](07-estrutura-de-pastas.md) | Onde cada coisa mora, e a regra de dependencia entre pastas |
+| 08 | [Responsabilidades](08-responsabilidades.md) | Como o codigo se divide por responsabilidade, e qual mecanismo garante cada regra |
 
 ## Estado
 
@@ -38,3 +39,4 @@ M6 (tempo, TLS, metricas).
 | Confirmar Cyclone DDS como candidato principal do spike | [ADR-0001](adr/0001-dds-barramento-interno.md) |
 | Licenca do projeto (afeta a dependencia DDS) | [ADR-0001](adr/0001-dds-barramento-interno.md) |
 | Corrigir D-01 ja na V1.0 (M1), antes da arquitetura nova | [01](01-diagnostico.md), [ADR-0004](adr/0004-sequencia-duravel.md) |
+| Adotar o metodo de responsabilidades e o ritmo de adocao | [08](08-responsabilidades.md), secao 7 |
