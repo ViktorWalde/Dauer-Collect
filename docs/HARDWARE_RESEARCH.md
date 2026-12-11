@@ -38,7 +38,7 @@ Cortex-A53 quad-core 1 GHz, 512 MB SDRAM, Wi-Fi 2.4 GHz 802.11 b/g/n, Bluetooth 
 BLE, microSD e footprint de header GPIO de 40 pinos. A propria pagina informa
 producao prevista pelo menos ate janeiro de 2030.
 
-Fonte: https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/
+Fonte: <https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/>
 
 Uso recomendado no DauerCollect:
 
@@ -55,7 +55,7 @@ robusto para ambiente industrial, baixo consumo e alto nivel de integracao. A pa
 oficial tambem destaca operacao em faixa ampla de temperatura e uso como sistema
 standalone ou como dispositivo auxiliar de um host.
 
-Fonte: https://www.espressif.com/en/products/socs/esp32
+Fonte: <https://www.espressif.com/en/products/socs/esp32>
 
 Uso recomendado no DauerCollect:
 
@@ -70,7 +70,7 @@ Reportagens de lancamento registram Pico 2 W como microcontrolador de US$7 com W
 2.4 GHz e Bluetooth 5.2, baseado no RP2350. E uma opcao barata para no sensor, mas
 tambem nao roda Linux.
 
-Fonte: https://www.theverge.com/2024/11/25/24305455/raspberry-pi-pico-2-w-wi-fi-wireless-microcontroller
+Fonte: <https://www.theverge.com/2024/11/25/24305455/raspberry-pi-pico-2-w-wi-fi-wireless-microcontroller>
 
 Uso recomendado:
 
@@ -95,8 +95,8 @@ e temperatura do solo com correlacao alta contra observacoes gravimetricas em ca
 
 Fontes:
 
-- https://arxiv.org/abs/2210.03019
-- https://arxiv.org/abs/2206.07488
+- <https://arxiv.org/abs/2210.03019>
+- <https://arxiv.org/abs/2206.07488>
 
 ## Arquitetura de Hardware Recomendada
 

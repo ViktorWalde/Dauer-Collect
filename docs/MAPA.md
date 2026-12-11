@@ -166,7 +166,7 @@ salvo indicacao contraria.
 
 ### 4.1 Entrada -- `main`
 
-```
+```text
 main(argc, argv)
   |- std::span{argv, argc}.subspan(1)      converte argv cru em span uma unica vez
   |- parse_config(arguments)               src/app/config.cpp
@@ -184,7 +184,7 @@ A aritmetica de ponteiro sobre `argv` fica confinada a essa primeira linha; de
 
 A ordem aqui nao e arbitraria. Cada passo depende do anterior:
 
-```
+```text
 run(config)
   1. set_debug_enabled(config.debug)          liga <7> no log
   2. install_shutdown_handlers()              SIGINT/SIGTERM marcam flag; SIGPIPE ignorado
@@ -214,7 +214,7 @@ na inicializacao seria inutil justamente no cenario para o qual foi feito.
 
 ### 4.3 O laco
 
-```
+```text
 para cada ciclo, enquanto !shutdown_requested():
   |- se config.max_cycles > 0 e ciclo >= max_cycles -> termina
   |- report = collector.run_cycle(config.max_readings_per_cycle)
@@ -240,7 +240,7 @@ Tres decisoes visiveis nesse bloco:
 
 ### 4.4 O ciclo -- `Collector::run_cycle`
 
-```
+```text
 run_cycle(max_readings)
   |- collect(max_readings)
   |    repete ate max_readings ou ate a fonte devolver nullopt:

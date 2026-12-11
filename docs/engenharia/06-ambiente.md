@@ -1,7 +1,7 @@
 # 06 -- Ambiente de Desenvolvimento
 
 Configuracao do ambiente para desenvolver o DauerCollect com o mesmo rigor da CI. Corrige os
-achados E-01 a E-04 e E-07 do [diagnostico](01-diagnostico.md).
+achados E-01 a E-04 e E-07 a E-09 do [diagnostico](01-diagnostico.md).
 
 Por decisao do dono, `.vscode/`, `.claude/`, `CLAUDE.md` e `AGENTS.md` continuam **fora do
 git** (ja estao no `.gitignore`). Este documento e a referencia versionada do que esses
@@ -43,11 +43,16 @@ Conflito a resolver (E-02): manter o `cpptools` so se for usar o depurador `cppd
 
 ### 3.2 `.vscode/settings.json` (conteudo de referencia)
 
+As configuracoes de **usuario** do VS Code valem em todo workspace. As que conflitam com o
+projeto precisam ser sobrescritas aqui, uma a uma (E-09): formatar ao salvar so o C++, testes
+pelo CTest e nao pelo TestMate, SonarLint fora do C++, markdownlint e hadolint no estilo do
+projeto.
+
 ```jsonc
 {
-  // Um unico motor de analise: clangd, alinhado com o portao tidy.
+  // Um unico motor de analise C++: o clangd, que espelha o .clang-tidy do portao.
   "C_Cpp.intelliSenseEngine": "disabled",
-  // clangd fixado na versao do clang-tidy da CI: rode tools/setup-editor.sh uma vez.
+  // clangd fixado na versao do clang-tidy da CI: rode tools/setup-editor.sh uma vez (E-08).
   "clangd.path": "${workspaceFolder}/build/editor-tools/bin/clangd",
   "clangd.arguments": [
     "--compile-commands-dir=${workspaceFolder}/build/debug",
@@ -56,30 +61,63 @@ Conflito a resolver (E-02): manter o `cpptools` so se for usar o depurador `cppd
     "--background-index",
     "--clang-tidy",
     "--header-insertion=never",
-    "--completion-style=detailed"
+    "--completion-style=detailed",
+    "--pch-storage=memory"
   ],
+  "clangd.detectExtensionConflicts": true,
 
   // CMake Tools so por presets: a fonte da verdade continua sendo CMakePresets.json.
   "cmake.useCMakePresets": "always",
   "cmake.configureOnOpen": true,
   "cmake.copyCompileCommands": "",
 
-  // Editor coerente com .clang-format e .editorconfig.
-  "editor.formatOnSave": true,
-  "[cpp]": { "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd" },
+  // Testes pelo CTest (labels, presets). O TestMate executa cada binario de build*/ com
+  // --help para descobrir o framework; o harness ignora argumentos e rodaria a suite inteira.
+  "cmake.ctest.testExplorerIntegrationEnabled": true,
+  "testMate.cpp.test.executables": "",
+  // Sem argumentos extras de ctest: o preset de teste ja traz outputOnFailure.
+  "cmake.ctestArgs": [],
+
+  // Formatar ao salvar so o C++, com o clang-format do clangd fixado. Os formatadores de
+  // markdown, JSON, YAML, Python e Dockerfile reescreveriam arquivos escritos a mao.
+  "editor.formatOnSave": false,
+  "[cpp]": {
+    "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
+    "editor.formatOnSave": true
+  },
   "editor.rulers": [100],
   "files.eol": "\n",
   "files.insertFinalNewline": true,
   "files.trimTrailingWhitespace": true,
+  "[markdown]": { "files.trimTrailingWhitespace": false },
 
   // Build e artefatos fora da busca e do watcher.
   "files.watcherExclude": { "**/build/**": true },
   "search.exclude": { "**/build/**": true, "fuzz/corpus/**": true },
 
-  // Cobertura: coverage-gutters le o lcov gerado pelo job de cobertura.
-  "coverage-gutters.coverageFileNames": ["build/coverage/lcov.info"]
+  // Linters do editor com as regras do projeto.
+  "shellcheck.customArgs": ["--external-sources"],
+  "sonarlint.analysisExcludesStandalone": "**/*.{c,cc,cpp,cxx,h,hh,hpp,hxx}",
+  "markdownlint.config": {
+    "MD013": { "line_length": 100, "tables": false, "code_blocks": false },
+    "MD060": false
+  },
+  // DL3008: a trava e o snapshot do apt. DL4006: o pipe termina em `sha256sum -c`.
+  "hadolint.cliOptions": ["--no-color", "--ignore", "DL3008", "--ignore", "DL4006"],
+
+  // Cobertura de `ci/run-local.sh coverage`. O lcov.info traz caminhos do container
+  // (/tmp/work, ver ci/lib.sh); o segundo item e a raiz deste clone, em caminho absoluto
+  // (a extensao nao expande ${workspaceFolder} aqui).
+  "coverage-gutters.coverageBaseDir": "build/ci-out/coverage",
+  "coverage-gutters.coverageFileNames": ["lcov.info"],
+  "coverage-gutters.remotePathResolve": ["/tmp/work/", "<raiz do clone>/"]
 }
 ```
+
+Uma vez por clone, alem de `tools/setup-editor.sh`: **CMake: Select Configure Preset** ->
+`debug` (no painel do CMake, Project Status -> Configure; a barra de status nao mostra mais o
+preset). Sem preset escolhido, o CMake Tools nao configura nem lista os testes do CTest. A
+escolha fica no estado global do VS Code, por caminho da pasta, fora do repositorio.
 
 ### 3.3 `.vscode/tasks.json` (resumo)
 
@@ -88,6 +126,7 @@ Tarefas finas sobre o que ja existe -- nenhuma logica nova dentro do editor:
 | Tarefa | Comando |
 |---|---|
 | Build + testes (padrao, `Ctrl+Shift+B`) | `cmake --workflow --preset debug` |
+| So build (`preLaunchTask` do depurador) | `cmake --preset debug && cmake --build --preset debug` |
 | Sanitizers | `cmake --workflow --preset debug-asan` |
 | Portoes estaticos | `cmake --build --preset debug-gates` |
 | CI local rapida | `ci/run-local.sh quick` |
@@ -99,7 +138,9 @@ editor.
 
 ### 3.4 `.vscode/launch.json` (resumo)
 
-Depurador `lldb-dap` (ou CodeLLDB), sempre sobre o build `debug`:
+Depurador `lldb-dap` (ou CodeLLDB), sempre sobre o build `debug`. Toda configuracao tem
+`"preLaunchTask": "build (debug)"`: sem isso, o depurador abre o binario que estiver no disco,
+mesmo desatualizado em relacao ao fonte.
 
 | Configuracao | Alvo | Observacao |
 |---|---|---|
