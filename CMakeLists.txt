@@ -25,6 +25,7 @@ option(DAUERCOLLECT_ENABLE_SANITIZERS "Enable address and undefined behavior san
 option(DAUERCOLLECT_ENABLE_CLANG_TIDY "Run clang-tidy during compilation" OFF)
 option(DAUERCOLLECT_ENABLE_HARDENING "Enable libstdc++ debug mode, fortify and stack hardening" OFF)
 option(DAUERCOLLECT_ENABLE_COVERAGE "Instrument for source-based coverage (clang only)" OFF)
+option(DAUERCOLLECT_ENABLE_LIBFUZZER "Link the fuzz targets with libFuzzer (clang only)" OFF)
 option(DAUERCOLLECT_BUILD_TESTS "Build the DauerCollect test suite" ${DAUERCOLLECT_IS_TOP_LEVEL})
 option(DAUERCOLLECT_BUILD_APP "Build the DauerCollect executable" ${DAUERCOLLECT_IS_TOP_LEVEL})
 
@@ -149,6 +150,30 @@ set(
   tests/support/temporary_directory.hpp
 )
 
+# Alvos de fuzz. Cada um e um `LLVMFuzzerTestOneInput` com propriedades explicitas, e nao so
+# "nao travou" (05-verificacao-e-ci.md, secao 2). Sem libFuzzer (gcc, Valgrind, presets
+# debug) o mesmo alvo e linkado com fuzz/support/standalone_main.cpp e roda uma vez cada
+# arquivo do corpus versionado: e o que transforma todo achado antigo em regressao
+# deterministica, em todo job que roda o CTest.
+set(
+  DAUERCOLLECT_FUZZ_TARGETS
+  config
+  j1939
+  journal_record
+  journal_replay
+  mqtt_codec
+  platform
+  reading_roundtrip
+)
+
+set(DAUERCOLLECT_FUZZ_SOURCES "")
+foreach(fuzz_target IN LISTS DAUERCOLLECT_FUZZ_TARGETS)
+  list(APPEND DAUERCOLLECT_FUZZ_SOURCES fuzz/${fuzz_target}_fuzz.cpp)
+endforeach()
+
+set(DAUERCOLLECT_FUZZ_SUPPORT_SOURCES fuzz/support/standalone_main.cpp)
+set(DAUERCOLLECT_FUZZ_HEADERS fuzz/support/fuzz_input.hpp)
+
 set(
   DAUERCOLLECT_ALL_CXX_FILES
   ${DAUERCOLLECT_PUBLIC_HEADERS}
@@ -156,6 +181,9 @@ set(
   ${DAUERCOLLECT_APP_SOURCES}
   ${DAUERCOLLECT_TEST_HEADERS}
   ${DAUERCOLLECT_TEST_SOURCES}
+  ${DAUERCOLLECT_FUZZ_HEADERS}
+  ${DAUERCOLLECT_FUZZ_SOURCES}
+  ${DAUERCOLLECT_FUZZ_SUPPORT_SOURCES}
 )
 
 set(
@@ -163,12 +191,18 @@ set(
   ${DAUERCOLLECT_LIBRARY_SOURCES}
   ${DAUERCOLLECT_APP_SOURCES}
   ${DAUERCOLLECT_TEST_SOURCES}
+  ${DAUERCOLLECT_FUZZ_SOURCES}
+  ${DAUERCOLLECT_FUZZ_SUPPORT_SOURCES}
 )
 
 include(Warnings)
 include(Sanitizers)
 include(Hardening)
 include(Coverage)
+
+if(DAUERCOLLECT_ENABLE_LIBFUZZER AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  message(FATAL_ERROR "DAUERCOLLECT_ENABLE_LIBFUZZER exige clang")
+endif()
 
 # Ponto unico de configuracao de alvo. Antes, warnings e sanitizers eram repetidos alvo a
 # alvo; um alvo novo (adaptador, segundo binario de teste) nascia sem sanitizer se alguem
@@ -186,6 +220,13 @@ function(dauercollect_configure_target target_name)
 
   if(DAUERCOLLECT_ENABLE_COVERAGE)
     dauercollect_enable_coverage(${target_name})
+  endif()
+
+  # Instrumentacao do libFuzzer em *todo* alvo, biblioteca inclusive: sem ela no codigo sob
+  # teste o fuzzer so enxerga o proprio alvo e explora as cegas. O `main` do libFuzzer entra
+  # so no link dos alvos de fuzz (-fsanitize=fuzzer, mais abaixo).
+  if(DAUERCOLLECT_ENABLE_LIBFUZZER)
+    target_compile_options(${target_name} PRIVATE -fsanitize=fuzzer-no-link)
   endif()
 endfunction()
 
@@ -235,6 +276,41 @@ if(DAUERCOLLECT_BUILD_TESTS)
       PROPERTIES LABELS "integration;durability" TIMEOUT 120
     )
   endif()
+
+  # Rotulos: `fuzz` para rodar so a regressao (`ctest -L fuzz`), o nome do alvo, e os
+  # identificadores que cada alvo verifica (05-verificacao-e-ci.md, secao 6).
+  set(DAUERCOLLECT_FUZZ_LABELS_config "RF-34")
+  set(DAUERCOLLECT_FUZZ_LABELS_j1939 "RF-01;RF-02;F-05;RNF-51")
+  set(DAUERCOLLECT_FUZZ_LABELS_journal_record "RNF-04")
+  set(DAUERCOLLECT_FUZZ_LABELS_journal_replay "RF-15;RNF-04")
+  set(DAUERCOLLECT_FUZZ_LABELS_mqtt_codec "RF-13;RNF-51")
+  set(DAUERCOLLECT_FUZZ_LABELS_platform "RNF-04;RNF-51")
+  set(DAUERCOLLECT_FUZZ_LABELS_reading_roundtrip "RNF-04")
+
+  foreach(fuzz_target IN LISTS DAUERCOLLECT_FUZZ_TARGETS)
+    set(fuzz_executable dauercollect_${fuzz_target}_fuzz)
+    set(fuzz_corpus ${PROJECT_SOURCE_DIR}/fuzz/corpus/${fuzz_target})
+
+    add_executable(${fuzz_executable} fuzz/${fuzz_target}_fuzz.cpp)
+    target_link_libraries(${fuzz_executable} PRIVATE DauerCollect::dauercollect)
+    target_include_directories(${fuzz_executable} PRIVATE ${PROJECT_SOURCE_DIR}/fuzz)
+    dauercollect_configure_target(${fuzz_executable})
+
+    if(DAUERCOLLECT_ENABLE_LIBFUZZER)
+      target_link_options(${fuzz_executable} PRIVATE -fsanitize=fuzzer)
+      # -runs=0: so executa o corpus, sem mutar. Explorar e o job `fuzz` da CI
+      # (ci/jobs/fuzz.sh), com semente fixa.
+      add_test(NAME fuzz_${fuzz_target} COMMAND ${fuzz_executable} -runs=0 ${fuzz_corpus})
+    else()
+      target_sources(${fuzz_executable} PRIVATE ${DAUERCOLLECT_FUZZ_SUPPORT_SOURCES})
+      add_test(NAME fuzz_${fuzz_target} COMMAND ${fuzz_executable} ${fuzz_corpus})
+    endif()
+
+    set_tests_properties(
+      fuzz_${fuzz_target}
+      PROPERTIES LABELS "fuzz;regression;${fuzz_target};${DAUERCOLLECT_FUZZ_LABELS_${fuzz_target}}"
+    )
+  endforeach()
 endif()
 
 include(StaticAnalysis)
