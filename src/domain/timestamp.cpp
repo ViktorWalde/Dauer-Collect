@@ -45,6 +45,19 @@ auto parse_iso8601_utc(std::string_view text) -> std::optional<Timestamp> {
     return std::nullopt;
   }
 
+  // O formato aceita anos de 0000 a 9999, mas `Timestamp` e um `system_clock::time_point`,
+  // que na libstdc++ conta nanossegundos em 64 bits e cobre so de 1677 a 2262. Converter
+  // fora disso multiplica alem de `int64_t` -- comportamento indefinido, que na pratica
+  // devolvia outro instante plausivel (0000-01-01 virava 1753-08-29). Achado pelo alvo de
+  // fuzz `reading_roundtrip` e confirmado pelo UBSan. Nada que este programa grava cai
+  // fora do intervalo, entao quem chega aqui e registro adulterado: recusa.
+  constexpr auto earliest = std::chrono::ceil<std::chrono::milliseconds>(Timestamp::min());
+  constexpr auto latest = std::chrono::floor<std::chrono::milliseconds>(Timestamp::max());
+
+  if (parsed < earliest || parsed > latest) {
+    return std::nullopt;
+  }
+
   return Timestamp{parsed};
 }
 

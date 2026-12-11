@@ -7,7 +7,10 @@
 #include "support/test_harness.hpp"
 
 #include <chrono>
+#include <format>
+#include <ratio>
 #include <stdexcept>
+#include <string_view>
 
 using dauercollect::testing::TestRunner;
 using dauercollect::testing::utc_timestamp;
@@ -189,6 +192,40 @@ auto timestamp_rejects_anything_outside_the_contract(TestRunner& runner) -> void
                 "texto arbitrario do tamanho certo deve ser recusado");
 }
 
+// D-06. O formato aceita anos de 0000 a 9999, mas `Timestamp` so guarda o que cabe na sua
+// contagem. Antes da correcao, `0000-01-01T00:00:00.000Z` estourava `int64_t` e voltava como
+// `1753-08-29T22:43:41.128Z`: um instante plausivel e falso, que nenhuma checagem posterior
+// distinguiria de um verdadeiro.
+auto timestamp_never_reads_back_a_different_instant(TestRunner& runner) -> void {
+  using dauercollect::domain::format_iso8601_utc;
+  using dauercollect::domain::parse_iso8601_utc;
+  using dauercollect::domain::Timestamp;
+
+  // A propriedade vale para qualquer biblioteca: recusar e aceitavel, devolver outro
+  // instante nao e.
+  for (const std::string_view text :
+       {"0000-01-01T00:00:00.000Z", "1000-06-15T12:00:00.000Z", "1677-09-21T00:12:43.145Z",
+        "2262-04-11T23:47:16.855Z", "9999-12-31T23:59:59.999Z"}) {
+    const auto parsed = parse_iso8601_utc(text);
+
+    runner.expect(!parsed.has_value() || format_iso8601_utc(*parsed) == text,
+                  std::format("{} nao pode ser lido como outro instante", text));
+  }
+
+  // Na libstdc++ o relogio conta nanossegundos em 64 bits; os extremos em milissegundos
+  // inteiros sao estes. Outra unidade tem outros extremos, e so a propriedade acima vale.
+  if constexpr (std::ratio_equal_v<Timestamp::period, std::nano>) {
+    runner.expect(parse_iso8601_utc("1677-09-21T00:12:43.146Z").has_value(),
+                  "o primeiro milissegundo representavel deve ser aceito");
+    runner.expect(parse_iso8601_utc("2262-04-11T23:47:16.854Z").has_value(),
+                  "o ultimo milissegundo representavel deve ser aceito");
+    runner.expect(!parse_iso8601_utc("1677-09-21T00:12:43.145Z").has_value(),
+                  "um milissegundo antes do primeiro representavel deve ser recusado");
+    runner.expect(!parse_iso8601_utc("2262-04-11T23:47:16.855Z").has_value(),
+                  "um milissegundo depois do ultimo representavel deve ser recusado");
+  }
+}
+
 auto sequence_starts_at_one_and_never_repeats(TestRunner& runner) -> void {
   dauercollect::domain::SequenceGenerator sequences;
   const auto equipment = dauercollect::testing::sample_equipment();
@@ -248,6 +285,8 @@ auto main() -> int {
   runner.run("timestamp volta identico do texto", timestamp_reads_back_what_it_wrote);
   runner.run("timestamp recusa formato fora do contrato",
              timestamp_rejects_anything_outside_the_contract);
+  runner.run("timestamp nunca volta como outro instante (D-06)",
+             timestamp_never_reads_back_a_different_instant);
   runner.run("sequencia comeca em 1 e nao repete", sequence_starts_at_one_and_never_repeats);
   runner.run("sequencia e independente por equipamento", sequence_counts_each_equipment_separately);
   runner.run("sequencia retoma apos recuperar pendentes",
