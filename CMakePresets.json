@@ -42,6 +42,17 @@
       }
     },
     {
+      "name": "fuzz",
+      "displayName": "Alvos de fuzz com libFuzzer + ASan + UBSan",
+      "inherits": "debug-clang",
+      "binaryDir": "${sourceDir}/build/fuzz",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS_DEBUG": "-O1 -g",
+        "DAUERCOLLECT_ENABLE_LIBFUZZER": "ON",
+        "DAUERCOLLECT_ENABLE_SANITIZERS": "ON"
+      }
+    },
+    {
       "name": "debug-tidy",
       "displayName": "Debug com clang-tidy",
       "inherits": "debug",
@@ -107,6 +118,10 @@
       "configurePreset": "debug-asan"
     },
     {
+      "name": "fuzz",
+      "configurePreset": "fuzz"
+    },
+    {
       "name": "debug-tidy",
       "configurePreset": "debug-tidy"
     },
@@ -151,6 +166,13 @@
     {
       "name": "debug-asan",
       "configurePreset": "debug-asan",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "fuzz",
+      "configurePreset": "fuzz",
       "output": {
         "outputOnFailure": true
       }
@@ -223,6 +245,15 @@
         { "type": "configure", "name": "debug-asan" },
         { "type": "build", "name": "debug-asan" },
         { "type": "test", "name": "debug-asan" }
+      ]
+    },
+    {
+      "name": "fuzz",
+      "displayName": "Configure, build e teste sob libFuzzer (corpus incluido, sem mutar)",
+      "steps": [
+        { "type": "configure", "name": "fuzz" },
+        { "type": "build", "name": "fuzz" },
+        { "type": "test", "name": "fuzz" }
       ]
     },
     {

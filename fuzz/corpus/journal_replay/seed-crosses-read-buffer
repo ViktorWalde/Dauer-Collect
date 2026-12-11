@@ -1,0 +1,541 @@
+P d11fd39c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":1}
+P f8dc7a85 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":2,"timestamp":"2026-07-07T12:34:56.789Z","sequence":2}
+P e062e272 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":3,"timestamp":"2026-07-07T12:34:56.789Z","sequence":3}
+P ab5b28b7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":4,"timestamp":"2026-07-07T12:34:56.789Z","sequence":4}
+P b3e5b040 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":5,"timestamp":"2026-07-07T12:34:56.789Z","sequence":5}
+P 9a261959 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":6,"timestamp":"2026-07-07T12:34:56.789Z","sequence":6}
+P 829881ae {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":7,"timestamp":"2026-07-07T12:34:56.789Z","sequence":7}
+A
+P 0c558cd3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":8,"timestamp":"2026-07-07T12:34:56.789Z","sequence":8}
+P 14eb1424 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":9,"timestamp":"2026-07-07T12:34:56.789Z","sequence":9}
+P a8e4facf {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":10,"timestamp":"2026-07-07T12:34:56.789Z","sequence":10}
+P 93fc789e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":11,"timestamp":"2026-07-07T12:34:56.789Z","sequence":11}
+P ded5fe6d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":12,"timestamp":"2026-07-07T12:34:56.789Z","sequence":12}
+P e5cd7c3c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":13,"timestamp":"2026-07-07T12:34:56.789Z","sequence":13}
+P 4486f38b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":14,"timestamp":"2026-07-07T12:34:56.789Z","sequence":14}
+A
+P 7f9e71da {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":15,"timestamp":"2026-07-07T12:34:56.789Z","sequence":15}
+P 32b7f729 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":16,"timestamp":"2026-07-07T12:34:56.789Z","sequence":16}
+P 09af7578 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":17,"timestamp":"2026-07-07T12:34:56.789Z","sequence":17}
+P ab51ee06 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":18,"timestamp":"2026-07-07T12:34:56.789Z","sequence":18}
+P 90496c57 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":19,"timestamp":"2026-07-07T12:34:56.789Z","sequence":19}
+P 8c1d70ef {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":20,"timestamp":"2026-07-07T12:34:56.789Z","sequence":20}
+P b705f2be {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":21,"timestamp":"2026-07-07T12:34:56.789Z","sequence":21}
+A
+P fa2c744d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":22,"timestamp":"2026-07-07T12:34:56.789Z","sequence":22}
+P c134f61c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":23,"timestamp":"2026-07-07T12:34:56.789Z","sequence":23}
+P 607f79ab {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":24,"timestamp":"2026-07-07T12:34:56.789Z","sequence":24}
+P 5b67fbfa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":25,"timestamp":"2026-07-07T12:34:56.789Z","sequence":25}
+P 164e7d09 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":26,"timestamp":"2026-07-07T12:34:56.789Z","sequence":26}
+P 2d56ff58 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":27,"timestamp":"2026-07-07T12:34:56.789Z","sequence":27}
+P 8fa86426 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":28,"timestamp":"2026-07-07T12:34:56.789Z","sequence":28}
+A
+P b4b0e677 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":29,"timestamp":"2026-07-07T12:34:56.789Z","sequence":29}
+P 904a090f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":30,"timestamp":"2026-07-07T12:34:56.789Z","sequence":30}
+P ab528b5e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":31,"timestamp":"2026-07-07T12:34:56.789Z","sequence":31}
+P e67b0dad {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":32,"timestamp":"2026-07-07T12:34:56.789Z","sequence":32}
+P dd638ffc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":33,"timestamp":"2026-07-07T12:34:56.789Z","sequence":33}
+P 7c28004b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":34,"timestamp":"2026-07-07T12:34:56.789Z","sequence":34}
+P 4730821a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":35,"timestamp":"2026-07-07T12:34:56.789Z","sequence":35}
+A
+P 0a1904e9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":36,"timestamp":"2026-07-07T12:34:56.789Z","sequence":36}
+P 310186b8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":37,"timestamp":"2026-07-07T12:34:56.789Z","sequence":37}
+P 93ff1dc6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":38,"timestamp":"2026-07-07T12:34:56.789Z","sequence":38}
+P a8e79f97 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":39,"timestamp":"2026-07-07T12:34:56.789Z","sequence":39}
+P c5ee64af {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":40,"timestamp":"2026-07-07T12:34:56.789Z","sequence":40}
+P fef6e6fe {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":41,"timestamp":"2026-07-07T12:34:56.789Z","sequence":41}
+P b3df600d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":42,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42}
+A
+P 88c7e25c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":43,"timestamp":"2026-07-07T12:34:56.789Z","sequence":43}
+P 298c6deb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":44,"timestamp":"2026-07-07T12:34:56.789Z","sequence":44}
+P 1294efba {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":45,"timestamp":"2026-07-07T12:34:56.789Z","sequence":45}
+P 5fbd6949 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":46,"timestamp":"2026-07-07T12:34:56.789Z","sequence":46}
+P 64a5eb18 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":47,"timestamp":"2026-07-07T12:34:56.789Z","sequence":47}
+P c65b7066 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":48,"timestamp":"2026-07-07T12:34:56.789Z","sequence":48}
+P fd43f237 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":49,"timestamp":"2026-07-07T12:34:56.789Z","sequence":49}
+A
+P d9b91d4f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":50,"timestamp":"2026-07-07T12:34:56.789Z","sequence":50}
+P e2a19f1e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":51,"timestamp":"2026-07-07T12:34:56.789Z","sequence":51}
+P af8819ed {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":52,"timestamp":"2026-07-07T12:34:56.789Z","sequence":52}
+P 94909bbc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":53,"timestamp":"2026-07-07T12:34:56.789Z","sequence":53}
+P 35db140b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":54,"timestamp":"2026-07-07T12:34:56.789Z","sequence":54}
+P 0ec3965a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":55,"timestamp":"2026-07-07T12:34:56.789Z","sequence":55}
+P 43ea10a9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":56,"timestamp":"2026-07-07T12:34:56.789Z","sequence":56}
+A
+P 78f292f8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":57,"timestamp":"2026-07-07T12:34:56.789Z","sequence":57}
+P da0c0986 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":58,"timestamp":"2026-07-07T12:34:56.789Z","sequence":58}
+P e1148bd7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":59,"timestamp":"2026-07-07T12:34:56.789Z","sequence":59}
+P fd40976f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":60,"timestamp":"2026-07-07T12:34:56.789Z","sequence":60}
+P c658153e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":61,"timestamp":"2026-07-07T12:34:56.789Z","sequence":61}
+P 8b7193cd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":62,"timestamp":"2026-07-07T12:34:56.789Z","sequence":62}
+P b069119c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":63,"timestamp":"2026-07-07T12:34:56.789Z","sequence":63}
+A
+P 11229e2b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":64,"timestamp":"2026-07-07T12:34:56.789Z","sequence":64}
+P 2a3a1c7a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":65,"timestamp":"2026-07-07T12:34:56.789Z","sequence":65}
+P 67139a89 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":66,"timestamp":"2026-07-07T12:34:56.789Z","sequence":66}
+P 5c0b18d8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":67,"timestamp":"2026-07-07T12:34:56.789Z","sequence":67}
+P fef583a6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":68,"timestamp":"2026-07-07T12:34:56.789Z","sequence":68}
+P c5ed01f7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":69,"timestamp":"2026-07-07T12:34:56.789Z","sequence":69}
+P e117ee8f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":70,"timestamp":"2026-07-07T12:34:56.789Z","sequence":70}
+A
+P da0f6cde {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":71,"timestamp":"2026-07-07T12:34:56.789Z","sequence":71}
+P 9726ea2d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":72,"timestamp":"2026-07-07T12:34:56.789Z","sequence":72}
+P ac3e687c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":73,"timestamp":"2026-07-07T12:34:56.789Z","sequence":73}
+P 0d75e7cb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":74,"timestamp":"2026-07-07T12:34:56.789Z","sequence":74}
+P 366d659a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":75,"timestamp":"2026-07-07T12:34:56.789Z","sequence":75}
+P 7b44e369 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":76,"timestamp":"2026-07-07T12:34:56.789Z","sequence":76}
+P 405c6138 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":77,"timestamp":"2026-07-07T12:34:56.789Z","sequence":77}
+A
+P e2a2fa46 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":78,"timestamp":"2026-07-07T12:34:56.789Z","sequence":78}
+P d9ba7817 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":79,"timestamp":"2026-07-07T12:34:56.789Z","sequence":79}
+P 56084c2f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":80,"timestamp":"2026-07-07T12:34:56.789Z","sequence":80}
+P 6d10ce7e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":81,"timestamp":"2026-07-07T12:34:56.789Z","sequence":81}
+P 2039488d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":82,"timestamp":"2026-07-07T12:34:56.789Z","sequence":82}
+P 1b21cadc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":83,"timestamp":"2026-07-07T12:34:56.789Z","sequence":83}
+P ba6a456b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":84,"timestamp":"2026-07-07T12:34:56.789Z","sequence":84}
+A
+P 8172c73a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":85,"timestamp":"2026-07-07T12:34:56.789Z","sequence":85}
+P cc5b41c9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":86,"timestamp":"2026-07-07T12:34:56.789Z","sequence":86}
+P f743c398 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":87,"timestamp":"2026-07-07T12:34:56.789Z","sequence":87}
+P 55bd58e6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":88,"timestamp":"2026-07-07T12:34:56.789Z","sequence":88}
+P 6ea5dab7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":89,"timestamp":"2026-07-07T12:34:56.789Z","sequence":89}
+P 4a5f35cf {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":90,"timestamp":"2026-07-07T12:34:56.789Z","sequence":90}
+P 7147b79e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":91,"timestamp":"2026-07-07T12:34:56.789Z","sequence":91}
+A
+P 3c6e316d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":92,"timestamp":"2026-07-07T12:34:56.789Z","sequence":92}
+P 0776b33c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":93,"timestamp":"2026-07-07T12:34:56.789Z","sequence":93}
+P a63d3c8b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":94,"timestamp":"2026-07-07T12:34:56.789Z","sequence":94}
+P 9d25beda {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":95,"timestamp":"2026-07-07T12:34:56.789Z","sequence":95}
+P d00c3829 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":96,"timestamp":"2026-07-07T12:34:56.789Z","sequence":96}
+P eb14ba78 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":97,"timestamp":"2026-07-07T12:34:56.789Z","sequence":97}
+P 49ea2106 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":98,"timestamp":"2026-07-07T12:34:56.789Z","sequence":98}
+A
+P 72f2a357 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":99,"timestamp":"2026-07-07T12:34:56.789Z","sequence":99}
+P fbc3fa9a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":100,"timestamp":"2026-07-07T12:34:56.789Z","sequence":100}
+P ff4dd80c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":101,"timestamp":"2026-07-07T12:34:56.789Z","sequence":101}
+P f2dfbfb6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":102,"timestamp":"2026-07-07T12:34:56.789Z","sequence":102}
+P f6519d20 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":103,"timestamp":"2026-07-07T12:34:56.789Z","sequence":103}
+P e9fb70c2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":104,"timestamp":"2026-07-07T12:34:56.789Z","sequence":104}
+P ed755254 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":105,"timestamp":"2026-07-07T12:34:56.789Z","sequence":105}
+A
+P e0e735ee {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":106,"timestamp":"2026-07-07T12:34:56.789Z","sequence":106}
+P e4691778 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":107,"timestamp":"2026-07-07T12:34:56.789Z","sequence":107}
+P dfb2ee2a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":108,"timestamp":"2026-07-07T12:34:56.789Z","sequence":108}
+P db3cccbc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":109,"timestamp":"2026-07-07T12:34:56.789Z","sequence":109}
+P e2ab42c9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":110,"timestamp":"2026-07-07T12:34:56.789Z","sequence":110}
+P e625605f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":111,"timestamp":"2026-07-07T12:34:56.789Z","sequence":111}
+P ebb707e5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":112,"timestamp":"2026-07-07T12:34:56.789Z","sequence":112}
+A
+P ef392573 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":113,"timestamp":"2026-07-07T12:34:56.789Z","sequence":113}
+P f093c891 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":114,"timestamp":"2026-07-07T12:34:56.789Z","sequence":114}
+P f41dea07 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":115,"timestamp":"2026-07-07T12:34:56.789Z","sequence":115}
+P f98f8dbd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":116,"timestamp":"2026-07-07T12:34:56.789Z","sequence":116}
+P fd01af2b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":117,"timestamp":"2026-07-07T12:34:56.789Z","sequence":117}
+P c6da5679 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":118,"timestamp":"2026-07-07T12:34:56.789Z","sequence":118}
+P c25474ef {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":119,"timestamp":"2026-07-07T12:34:56.789Z","sequence":119}
+A
+P c9128a3c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":120,"timestamp":"2026-07-07T12:34:56.789Z","sequence":120}
+P cd9ca8aa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":121,"timestamp":"2026-07-07T12:34:56.789Z","sequence":121}
+P c00ecf10 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":122,"timestamp":"2026-07-07T12:34:56.789Z","sequence":122}
+P c480ed86 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":123,"timestamp":"2026-07-07T12:34:56.789Z","sequence":123}
+P db2a0064 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":124,"timestamp":"2026-07-07T12:34:56.789Z","sequence":124}
+P dfa422f2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":125,"timestamp":"2026-07-07T12:34:56.789Z","sequence":125}
+P d2364548 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":126,"timestamp":"2026-07-07T12:34:56.789Z","sequence":126}
+A
+P d6b867de {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":127,"timestamp":"2026-07-07T12:34:56.789Z","sequence":127}
+P ed639e8c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":128,"timestamp":"2026-07-07T12:34:56.789Z","sequence":128}
+P e9edbc1a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":129,"timestamp":"2026-07-07T12:34:56.789Z","sequence":129}
+P d07a326f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":130,"timestamp":"2026-07-07T12:34:56.789Z","sequence":130}
+P d4f410f9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":131,"timestamp":"2026-07-07T12:34:56.789Z","sequence":131}
+P d9667743 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":132,"timestamp":"2026-07-07T12:34:56.789Z","sequence":132}
+P dde855d5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":133,"timestamp":"2026-07-07T12:34:56.789Z","sequence":133}
+A
+P c242b837 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":134,"timestamp":"2026-07-07T12:34:56.789Z","sequence":134}
+P c6cc9aa1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":135,"timestamp":"2026-07-07T12:34:56.789Z","sequence":135}
+P cb5efd1b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":136,"timestamp":"2026-07-07T12:34:56.789Z","sequence":136}
+P cfd0df8d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":137,"timestamp":"2026-07-07T12:34:56.789Z","sequence":137}
+P f40b26df {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":138,"timestamp":"2026-07-07T12:34:56.789Z","sequence":138}
+P f0850449 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":139,"timestamp":"2026-07-07T12:34:56.789Z","sequence":139}
+P 9e611bd6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":140,"timestamp":"2026-07-07T12:34:56.789Z","sequence":140}
+A
+P 9aef3940 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":141,"timestamp":"2026-07-07T12:34:56.789Z","sequence":141}
+P 977d5efa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":142,"timestamp":"2026-07-07T12:34:56.789Z","sequence":142}
+P 93f37c6c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":143,"timestamp":"2026-07-07T12:34:56.789Z","sequence":143}
+P 8c59918e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":144,"timestamp":"2026-07-07T12:34:56.789Z","sequence":144}
+P 88d7b318 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":145,"timestamp":"2026-07-07T12:34:56.789Z","sequence":145}
+P 8545d4a2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":146,"timestamp":"2026-07-07T12:34:56.789Z","sequence":146}
+P 81cbf634 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":147,"timestamp":"2026-07-07T12:34:56.789Z","sequence":147}
+A
+P ba100f66 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":148,"timestamp":"2026-07-07T12:34:56.789Z","sequence":148}
+P be9e2df0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":149,"timestamp":"2026-07-07T12:34:56.789Z","sequence":149}
+P 8709a385 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":150,"timestamp":"2026-07-07T12:34:56.789Z","sequence":150}
+P 83878113 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":151,"timestamp":"2026-07-07T12:34:56.789Z","sequence":151}
+P 8e15e6a9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":152,"timestamp":"2026-07-07T12:34:56.789Z","sequence":152}
+P 8a9bc43f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":153,"timestamp":"2026-07-07T12:34:56.789Z","sequence":153}
+P 953129dd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":154,"timestamp":"2026-07-07T12:34:56.789Z","sequence":154}
+A
+P 91bf0b4b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":155,"timestamp":"2026-07-07T12:34:56.789Z","sequence":155}
+P 9c2d6cf1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":156,"timestamp":"2026-07-07T12:34:56.789Z","sequence":156}
+P 98a34e67 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":157,"timestamp":"2026-07-07T12:34:56.789Z","sequence":157}
+P a378b735 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":158,"timestamp":"2026-07-07T12:34:56.789Z","sequence":158}
+P a7f695a3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":159,"timestamp":"2026-07-07T12:34:56.789Z","sequence":159}
+P acb06b70 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":160,"timestamp":"2026-07-07T12:34:56.789Z","sequence":160}
+P a83e49e6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":161,"timestamp":"2026-07-07T12:34:56.789Z","sequence":161}
+A
+P a5ac2e5c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":162,"timestamp":"2026-07-07T12:34:56.789Z","sequence":162}
+P a1220cca {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":163,"timestamp":"2026-07-07T12:34:56.789Z","sequence":163}
+P be88e128 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":164,"timestamp":"2026-07-07T12:34:56.789Z","sequence":164}
+P ba06c3be {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":165,"timestamp":"2026-07-07T12:34:56.789Z","sequence":165}
+P b794a404 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":166,"timestamp":"2026-07-07T12:34:56.789Z","sequence":166}
+P b31a8692 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":167,"timestamp":"2026-07-07T12:34:56.789Z","sequence":167}
+P 88c17fc0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":168,"timestamp":"2026-07-07T12:34:56.789Z","sequence":168}
+A
+P 8c4f5d56 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":169,"timestamp":"2026-07-07T12:34:56.789Z","sequence":169}
+P b5d8d323 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":170,"timestamp":"2026-07-07T12:34:56.789Z","sequence":170}
+P b156f1b5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":171,"timestamp":"2026-07-07T12:34:56.789Z","sequence":171}
+P bcc4960f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":172,"timestamp":"2026-07-07T12:34:56.789Z","sequence":172}
+P b84ab499 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":173,"timestamp":"2026-07-07T12:34:56.789Z","sequence":173}
+P a7e0597b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":174,"timestamp":"2026-07-07T12:34:56.789Z","sequence":174}
+P a36e7bed {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":175,"timestamp":"2026-07-07T12:34:56.789Z","sequence":175}
+A
+P aefc1c57 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":176,"timestamp":"2026-07-07T12:34:56.789Z","sequence":176}
+P aa723ec1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":177,"timestamp":"2026-07-07T12:34:56.789Z","sequence":177}
+P 91a9c793 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":178,"timestamp":"2026-07-07T12:34:56.789Z","sequence":178}
+P 9527e505 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":179,"timestamp":"2026-07-07T12:34:56.789Z","sequence":179}
+P 30863802 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":180,"timestamp":"2026-07-07T12:34:56.789Z","sequence":180}
+P 34081a94 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":181,"timestamp":"2026-07-07T12:34:56.789Z","sequence":181}
+P 399a7d2e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":182,"timestamp":"2026-07-07T12:34:56.789Z","sequence":182}
+A
+P 3d145fb8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":183,"timestamp":"2026-07-07T12:34:56.789Z","sequence":183}
+P 22beb25a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":184,"timestamp":"2026-07-07T12:34:56.789Z","sequence":184}
+P 263090cc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":185,"timestamp":"2026-07-07T12:34:56.789Z","sequence":185}
+P 2ba2f776 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":186,"timestamp":"2026-07-07T12:34:56.789Z","sequence":186}
+P 2f2cd5e0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":187,"timestamp":"2026-07-07T12:34:56.789Z","sequence":187}
+P 14f72cb2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":188,"timestamp":"2026-07-07T12:34:56.789Z","sequence":188}
+P 10790e24 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":189,"timestamp":"2026-07-07T12:34:56.789Z","sequence":189}
+A
+P 29ee8051 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":190,"timestamp":"2026-07-07T12:34:56.789Z","sequence":190}
+P 2d60a2c7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":191,"timestamp":"2026-07-07T12:34:56.789Z","sequence":191}
+P 20f2c57d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":192,"timestamp":"2026-07-07T12:34:56.789Z","sequence":192}
+P 247ce7eb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":193,"timestamp":"2026-07-07T12:34:56.789Z","sequence":193}
+P 3bd60a09 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":194,"timestamp":"2026-07-07T12:34:56.789Z","sequence":194}
+P 3f58289f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":195,"timestamp":"2026-07-07T12:34:56.789Z","sequence":195}
+P 32ca4f25 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":196,"timestamp":"2026-07-07T12:34:56.789Z","sequence":196}
+A
+P 36446db3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":197,"timestamp":"2026-07-07T12:34:56.789Z","sequence":197}
+P 0d9f94e1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":198,"timestamp":"2026-07-07T12:34:56.789Z","sequence":198}
+P 0911b677 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":199,"timestamp":"2026-07-07T12:34:56.789Z","sequence":199}
+P 363f45c1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":200,"timestamp":"2026-07-07T12:34:56.789Z","sequence":200}
+P 32b16757 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":201,"timestamp":"2026-07-07T12:34:56.789Z","sequence":201}
+P 3f2300ed {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":202,"timestamp":"2026-07-07T12:34:56.789Z","sequence":202}
+P 3bad227b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":203,"timestamp":"2026-07-07T12:34:56.789Z","sequence":203}
+A
+P 2407cf99 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":204,"timestamp":"2026-07-07T12:34:56.789Z","sequence":204}
+P 2089ed0f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":205,"timestamp":"2026-07-07T12:34:56.789Z","sequence":205}
+P 2d1b8ab5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":206,"timestamp":"2026-07-07T12:34:56.789Z","sequence":206}
+P 2995a823 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":207,"timestamp":"2026-07-07T12:34:56.789Z","sequence":207}
+P 124e5171 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":208,"timestamp":"2026-07-07T12:34:56.789Z","sequence":208}
+P 16c073e7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":209,"timestamp":"2026-07-07T12:34:56.789Z","sequence":209}
+P 2f57fd92 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":210,"timestamp":"2026-07-07T12:34:56.789Z","sequence":210}
+A
+P 2bd9df04 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":211,"timestamp":"2026-07-07T12:34:56.789Z","sequence":211}
+P 264bb8be {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":212,"timestamp":"2026-07-07T12:34:56.789Z","sequence":212}
+P 22c59a28 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":213,"timestamp":"2026-07-07T12:34:56.789Z","sequence":213}
+P 3d6f77ca {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":214,"timestamp":"2026-07-07T12:34:56.789Z","sequence":214}
+P 39e1555c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":215,"timestamp":"2026-07-07T12:34:56.789Z","sequence":215}
+P 347332e6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":216,"timestamp":"2026-07-07T12:34:56.789Z","sequence":216}
+P 30fd1070 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":217,"timestamp":"2026-07-07T12:34:56.789Z","sequence":217}
+A
+P 0b26e922 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":218,"timestamp":"2026-07-07T12:34:56.789Z","sequence":218}
+P 0fa8cbb4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":219,"timestamp":"2026-07-07T12:34:56.789Z","sequence":219}
+P 04ee3567 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":220,"timestamp":"2026-07-07T12:34:56.789Z","sequence":220}
+P 006017f1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":221,"timestamp":"2026-07-07T12:34:56.789Z","sequence":221}
+P 0df2704b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":222,"timestamp":"2026-07-07T12:34:56.789Z","sequence":222}
+P 097c52dd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":223,"timestamp":"2026-07-07T12:34:56.789Z","sequence":223}
+P 16d6bf3f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":224,"timestamp":"2026-07-07T12:34:56.789Z","sequence":224}
+A
+P 12589da9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":225,"timestamp":"2026-07-07T12:34:56.789Z","sequence":225}
+P 1fcafa13 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":226,"timestamp":"2026-07-07T12:34:56.789Z","sequence":226}
+P 1b44d885 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":227,"timestamp":"2026-07-07T12:34:56.789Z","sequence":227}
+P 209f21d7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":228,"timestamp":"2026-07-07T12:34:56.789Z","sequence":228}
+P 24110341 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":229,"timestamp":"2026-07-07T12:34:56.789Z","sequence":229}
+P 1d868d34 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":230,"timestamp":"2026-07-07T12:34:56.789Z","sequence":230}
+P 1908afa2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":231,"timestamp":"2026-07-07T12:34:56.789Z","sequence":231}
+A
+P 149ac818 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":232,"timestamp":"2026-07-07T12:34:56.789Z","sequence":232}
+P 1014ea8e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":233,"timestamp":"2026-07-07T12:34:56.789Z","sequence":233}
+P 0fbe076c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":234,"timestamp":"2026-07-07T12:34:56.789Z","sequence":234}
+P 0b3025fa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":235,"timestamp":"2026-07-07T12:34:56.789Z","sequence":235}
+P 06a24240 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":236,"timestamp":"2026-07-07T12:34:56.789Z","sequence":236}
+P 022c60d6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":237,"timestamp":"2026-07-07T12:34:56.789Z","sequence":237}
+P 39f79984 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":238,"timestamp":"2026-07-07T12:34:56.789Z","sequence":238}
+A
+P 3d79bb12 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":239,"timestamp":"2026-07-07T12:34:56.789Z","sequence":239}
+P 539da48d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":240,"timestamp":"2026-07-07T12:34:56.789Z","sequence":240}
+P 5713861b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":241,"timestamp":"2026-07-07T12:34:56.789Z","sequence":241}
+P 5a81e1a1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":242,"timestamp":"2026-07-07T12:34:56.789Z","sequence":242}
+P 5e0fc337 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":243,"timestamp":"2026-07-07T12:34:56.789Z","sequence":243}
+P 41a52ed5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":244,"timestamp":"2026-07-07T12:34:56.789Z","sequence":244}
+P 452b0c43 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":245,"timestamp":"2026-07-07T12:34:56.789Z","sequence":245}
+A
+P 48b96bf9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":246,"timestamp":"2026-07-07T12:34:56.789Z","sequence":246}
+P 4c37496f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":247,"timestamp":"2026-07-07T12:34:56.789Z","sequence":247}
+P 77ecb03d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":248,"timestamp":"2026-07-07T12:34:56.789Z","sequence":248}
+P 736292ab {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":249,"timestamp":"2026-07-07T12:34:56.789Z","sequence":249}
+P 4af51cde {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":250,"timestamp":"2026-07-07T12:34:56.789Z","sequence":250}
+P 4e7b3e48 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":251,"timestamp":"2026-07-07T12:34:56.789Z","sequence":251}
+P 43e959f2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":252,"timestamp":"2026-07-07T12:34:56.789Z","sequence":252}
+A
+P 47677b64 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":253,"timestamp":"2026-07-07T12:34:56.789Z","sequence":253}
+P 58cd9686 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":254,"timestamp":"2026-07-07T12:34:56.789Z","sequence":254}
+P 5c43b410 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":255,"timestamp":"2026-07-07T12:34:56.789Z","sequence":255}
+P 51d1d3aa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":256,"timestamp":"2026-07-07T12:34:56.789Z","sequence":256}
+P 555ff13c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":257,"timestamp":"2026-07-07T12:34:56.789Z","sequence":257}
+P 6e84086e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":258,"timestamp":"2026-07-07T12:34:56.789Z","sequence":258}
+P 6a0a2af8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":259,"timestamp":"2026-07-07T12:34:56.789Z","sequence":259}
+A
+P 614cd42b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":260,"timestamp":"2026-07-07T12:34:56.789Z","sequence":260}
+P 65c2f6bd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":261,"timestamp":"2026-07-07T12:34:56.789Z","sequence":261}
+P 68509107 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":262,"timestamp":"2026-07-07T12:34:56.789Z","sequence":262}
+P 6cdeb391 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":263,"timestamp":"2026-07-07T12:34:56.789Z","sequence":263}
+P 73745e73 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":264,"timestamp":"2026-07-07T12:34:56.789Z","sequence":264}
+P 77fa7ce5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":265,"timestamp":"2026-07-07T12:34:56.789Z","sequence":265}
+P 7a681b5f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":266,"timestamp":"2026-07-07T12:34:56.789Z","sequence":266}
+A
+P 7ee639c9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":267,"timestamp":"2026-07-07T12:34:56.789Z","sequence":267}
+P 453dc09b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":268,"timestamp":"2026-07-07T12:34:56.789Z","sequence":268}
+P 41b3e20d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":269,"timestamp":"2026-07-07T12:34:56.789Z","sequence":269}
+P 78246c78 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":270,"timestamp":"2026-07-07T12:34:56.789Z","sequence":270}
+P 7caa4eee {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":271,"timestamp":"2026-07-07T12:34:56.789Z","sequence":271}
+P 71382954 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":272,"timestamp":"2026-07-07T12:34:56.789Z","sequence":272}
+P 75b60bc2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":273,"timestamp":"2026-07-07T12:34:56.789Z","sequence":273}
+A
+P 6a1ce620 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":274,"timestamp":"2026-07-07T12:34:56.789Z","sequence":274}
+P 6e92c4b6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":275,"timestamp":"2026-07-07T12:34:56.789Z","sequence":275}
+P 6300a30c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":276,"timestamp":"2026-07-07T12:34:56.789Z","sequence":276}
+P 678e819a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":277,"timestamp":"2026-07-07T12:34:56.789Z","sequence":277}
+P 5c5578c8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":278,"timestamp":"2026-07-07T12:34:56.789Z","sequence":278}
+P 58db5a5e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":279,"timestamp":"2026-07-07T12:34:56.789Z","sequence":279}
+P fd7a8759 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":280,"timestamp":"2026-07-07T12:34:56.789Z","sequence":280}
+A
+P f9f4a5cf {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":281,"timestamp":"2026-07-07T12:34:56.789Z","sequence":281}
+P f466c275 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":282,"timestamp":"2026-07-07T12:34:56.789Z","sequence":282}
+P f0e8e0e3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":283,"timestamp":"2026-07-07T12:34:56.789Z","sequence":283}
+P ef420d01 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":284,"timestamp":"2026-07-07T12:34:56.789Z","sequence":284}
+P ebcc2f97 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":285,"timestamp":"2026-07-07T12:34:56.789Z","sequence":285}
+P e65e482d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":286,"timestamp":"2026-07-07T12:34:56.789Z","sequence":286}
+P e2d06abb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":287,"timestamp":"2026-07-07T12:34:56.789Z","sequence":287}
+A
+P d90b93e9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":288,"timestamp":"2026-07-07T12:34:56.789Z","sequence":288}
+P dd85b17f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":289,"timestamp":"2026-07-07T12:34:56.789Z","sequence":289}
+P e4123f0a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":290,"timestamp":"2026-07-07T12:34:56.789Z","sequence":290}
+P e09c1d9c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":291,"timestamp":"2026-07-07T12:34:56.789Z","sequence":291}
+P ed0e7a26 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":292,"timestamp":"2026-07-07T12:34:56.789Z","sequence":292}
+P e98058b0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":293,"timestamp":"2026-07-07T12:34:56.789Z","sequence":293}
+P f62ab552 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":294,"timestamp":"2026-07-07T12:34:56.789Z","sequence":294}
+A
+P f2a497c4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":295,"timestamp":"2026-07-07T12:34:56.789Z","sequence":295}
+P ff36f07e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":296,"timestamp":"2026-07-07T12:34:56.789Z","sequence":296}
+P fbb8d2e8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":297,"timestamp":"2026-07-07T12:34:56.789Z","sequence":297}
+P c0632bba {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":298,"timestamp":"2026-07-07T12:34:56.789Z","sequence":298}
+P c4ed092c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":299,"timestamp":"2026-07-07T12:34:56.789Z","sequence":299}
+P c4442d37 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":300,"timestamp":"2026-07-07T12:34:56.789Z","sequence":300}
+P c0ca0fa1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":301,"timestamp":"2026-07-07T12:34:56.789Z","sequence":301}
+A
+P cd58681b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":302,"timestamp":"2026-07-07T12:34:56.789Z","sequence":302}
+P c9d64a8d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":303,"timestamp":"2026-07-07T12:34:56.789Z","sequence":303}
+P d67ca76f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":304,"timestamp":"2026-07-07T12:34:56.789Z","sequence":304}
+P d2f285f9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":305,"timestamp":"2026-07-07T12:34:56.789Z","sequence":305}
+P df60e243 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":306,"timestamp":"2026-07-07T12:34:56.789Z","sequence":306}
+P dbeec0d5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":307,"timestamp":"2026-07-07T12:34:56.789Z","sequence":307}
+P e0353987 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":308,"timestamp":"2026-07-07T12:34:56.789Z","sequence":308}
+A
+P e4bb1b11 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":309,"timestamp":"2026-07-07T12:34:56.789Z","sequence":309}
+P dd2c9564 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":310,"timestamp":"2026-07-07T12:34:56.789Z","sequence":310}
+P d9a2b7f2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":311,"timestamp":"2026-07-07T12:34:56.789Z","sequence":311}
+P d430d048 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":312,"timestamp":"2026-07-07T12:34:56.789Z","sequence":312}
+P d0bef2de {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":313,"timestamp":"2026-07-07T12:34:56.789Z","sequence":313}
+P cf141f3c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":314,"timestamp":"2026-07-07T12:34:56.789Z","sequence":314}
+P cb9a3daa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":315,"timestamp":"2026-07-07T12:34:56.789Z","sequence":315}
+A
+P c6085a10 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":316,"timestamp":"2026-07-07T12:34:56.789Z","sequence":316}
+P c2867886 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":317,"timestamp":"2026-07-07T12:34:56.789Z","sequence":317}
+P f95d81d4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":318,"timestamp":"2026-07-07T12:34:56.789Z","sequence":318}
+P fdd3a342 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":319,"timestamp":"2026-07-07T12:34:56.789Z","sequence":319}
+P f6955d91 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":320,"timestamp":"2026-07-07T12:34:56.789Z","sequence":320}
+P f21b7f07 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":321,"timestamp":"2026-07-07T12:34:56.789Z","sequence":321}
+P ff8918bd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":322,"timestamp":"2026-07-07T12:34:56.789Z","sequence":322}
+A
+P fb073a2b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":323,"timestamp":"2026-07-07T12:34:56.789Z","sequence":323}
+P e4add7c9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":324,"timestamp":"2026-07-07T12:34:56.789Z","sequence":324}
+P e023f55f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":325,"timestamp":"2026-07-07T12:34:56.789Z","sequence":325}
+P edb192e5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":326,"timestamp":"2026-07-07T12:34:56.789Z","sequence":326}
+P e93fb073 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":327,"timestamp":"2026-07-07T12:34:56.789Z","sequence":327}
+P d2e44921 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":328,"timestamp":"2026-07-07T12:34:56.789Z","sequence":328}
+P d66a6bb7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":329,"timestamp":"2026-07-07T12:34:56.789Z","sequence":329}
+A
+P effde5c2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":330,"timestamp":"2026-07-07T12:34:56.789Z","sequence":330}
+P eb73c754 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":331,"timestamp":"2026-07-07T12:34:56.789Z","sequence":331}
+P e6e1a0ee {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":332,"timestamp":"2026-07-07T12:34:56.789Z","sequence":332}
+P e26f8278 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":333,"timestamp":"2026-07-07T12:34:56.789Z","sequence":333}
+P fdc56f9a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":334,"timestamp":"2026-07-07T12:34:56.789Z","sequence":334}
+P f94b4d0c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":335,"timestamp":"2026-07-07T12:34:56.789Z","sequence":335}
+P f4d92ab6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":336,"timestamp":"2026-07-07T12:34:56.789Z","sequence":336}
+A
+P f0570820 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":337,"timestamp":"2026-07-07T12:34:56.789Z","sequence":337}
+P cb8cf172 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":338,"timestamp":"2026-07-07T12:34:56.789Z","sequence":338}
+P cf02d3e4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":339,"timestamp":"2026-07-07T12:34:56.789Z","sequence":339}
+P a1e6cc7b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":340,"timestamp":"2026-07-07T12:34:56.789Z","sequence":340}
+P a568eeed {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":341,"timestamp":"2026-07-07T12:34:56.789Z","sequence":341}
+P a8fa8957 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":342,"timestamp":"2026-07-07T12:34:56.789Z","sequence":342}
+P ac74abc1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":343,"timestamp":"2026-07-07T12:34:56.789Z","sequence":343}
+A
+P b3de4623 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":344,"timestamp":"2026-07-07T12:34:56.789Z","sequence":344}
+P b75064b5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":345,"timestamp":"2026-07-07T12:34:56.789Z","sequence":345}
+P bac2030f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":346,"timestamp":"2026-07-07T12:34:56.789Z","sequence":346}
+P be4c2199 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":347,"timestamp":"2026-07-07T12:34:56.789Z","sequence":347}
+P 8597d8cb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":348,"timestamp":"2026-07-07T12:34:56.789Z","sequence":348}
+P 8119fa5d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":349,"timestamp":"2026-07-07T12:34:56.789Z","sequence":349}
+P b88e7428 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":350,"timestamp":"2026-07-07T12:34:56.789Z","sequence":350}
+A
+P bc0056be {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":351,"timestamp":"2026-07-07T12:34:56.789Z","sequence":351}
+P b1923104 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":352,"timestamp":"2026-07-07T12:34:56.789Z","sequence":352}
+P b51c1392 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":353,"timestamp":"2026-07-07T12:34:56.789Z","sequence":353}
+P aab6fe70 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":354,"timestamp":"2026-07-07T12:34:56.789Z","sequence":354}
+P ae38dce6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":355,"timestamp":"2026-07-07T12:34:56.789Z","sequence":355}
+P a3aabb5c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":356,"timestamp":"2026-07-07T12:34:56.789Z","sequence":356}
+P a72499ca {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":357,"timestamp":"2026-07-07T12:34:56.789Z","sequence":357}
+A
+P 9cff6098 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":358,"timestamp":"2026-07-07T12:34:56.789Z","sequence":358}
+P 9871420e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":359,"timestamp":"2026-07-07T12:34:56.789Z","sequence":359}
+P 9337bcdd {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":360,"timestamp":"2026-07-07T12:34:56.789Z","sequence":360}
+P 97b99e4b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":361,"timestamp":"2026-07-07T12:34:56.789Z","sequence":361}
+P 9a2bf9f1 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":362,"timestamp":"2026-07-07T12:34:56.789Z","sequence":362}
+P 9ea5db67 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":363,"timestamp":"2026-07-07T12:34:56.789Z","sequence":363}
+P 810f3685 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":364,"timestamp":"2026-07-07T12:34:56.789Z","sequence":364}
+A
+P 85811413 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":365,"timestamp":"2026-07-07T12:34:56.789Z","sequence":365}
+P 881373a9 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":366,"timestamp":"2026-07-07T12:34:56.789Z","sequence":366}
+P 8c9d513f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":367,"timestamp":"2026-07-07T12:34:56.789Z","sequence":367}
+P b746a86d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":368,"timestamp":"2026-07-07T12:34:56.789Z","sequence":368}
+P b3c88afb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":369,"timestamp":"2026-07-07T12:34:56.789Z","sequence":369}
+P 8a5f048e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":370,"timestamp":"2026-07-07T12:34:56.789Z","sequence":370}
+P 8ed12618 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":371,"timestamp":"2026-07-07T12:34:56.789Z","sequence":371}
+A
+P 834341a2 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":372,"timestamp":"2026-07-07T12:34:56.789Z","sequence":372}
+P 87cd6334 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":373,"timestamp":"2026-07-07T12:34:56.789Z","sequence":373}
+P 98678ed6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":374,"timestamp":"2026-07-07T12:34:56.789Z","sequence":374}
+P 9ce9ac40 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":375,"timestamp":"2026-07-07T12:34:56.789Z","sequence":375}
+P 917bcbfa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":376,"timestamp":"2026-07-07T12:34:56.789Z","sequence":376}
+P 95f5e96c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":377,"timestamp":"2026-07-07T12:34:56.789Z","sequence":377}
+P ae2e103e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":378,"timestamp":"2026-07-07T12:34:56.789Z","sequence":378}
+A
+P aaa032a8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":379,"timestamp":"2026-07-07T12:34:56.789Z","sequence":379}
+P 0f01efaf {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":380,"timestamp":"2026-07-07T12:34:56.789Z","sequence":380}
+P 0b8fcd39 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":381,"timestamp":"2026-07-07T12:34:56.789Z","sequence":381}
+P 061daa83 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":382,"timestamp":"2026-07-07T12:34:56.789Z","sequence":382}
+P 02938815 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":383,"timestamp":"2026-07-07T12:34:56.789Z","sequence":383}
+P 1d3965f7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":384,"timestamp":"2026-07-07T12:34:56.789Z","sequence":384}
+P 19b74761 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":385,"timestamp":"2026-07-07T12:34:56.789Z","sequence":385}
+A
+P 142520db {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":386,"timestamp":"2026-07-07T12:34:56.789Z","sequence":386}
+P 10ab024d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":387,"timestamp":"2026-07-07T12:34:56.789Z","sequence":387}
+P 2b70fb1f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":388,"timestamp":"2026-07-07T12:34:56.789Z","sequence":388}
+P 2ffed989 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":389,"timestamp":"2026-07-07T12:34:56.789Z","sequence":389}
+P 166957fc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":390,"timestamp":"2026-07-07T12:34:56.789Z","sequence":390}
+P 12e7756a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":391,"timestamp":"2026-07-07T12:34:56.789Z","sequence":391}
+P 1f7512d0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":392,"timestamp":"2026-07-07T12:34:56.789Z","sequence":392}
+A
+P 1bfb3046 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":393,"timestamp":"2026-07-07T12:34:56.789Z","sequence":393}
+P 0451dda4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":394,"timestamp":"2026-07-07T12:34:56.789Z","sequence":394}
+P 00dfff32 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":395,"timestamp":"2026-07-07T12:34:56.789Z","sequence":395}
+P 0d4d9888 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":396,"timestamp":"2026-07-07T12:34:56.789Z","sequence":396}
+P 09c3ba1e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":397,"timestamp":"2026-07-07T12:34:56.789Z","sequence":397}
+P 3218434c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":398,"timestamp":"2026-07-07T12:34:56.789Z","sequence":398}
+P 369661da {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":399,"timestamp":"2026-07-07T12:34:56.789Z","sequence":399}
+A
+P 76b73d36 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":400,"timestamp":"2026-07-07T12:34:56.789Z","sequence":400}
+P 72391fa0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":401,"timestamp":"2026-07-07T12:34:56.789Z","sequence":401}
+P 7fab781a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":402,"timestamp":"2026-07-07T12:34:56.789Z","sequence":402}
+P 7b255a8c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":403,"timestamp":"2026-07-07T12:34:56.789Z","sequence":403}
+P 648fb76e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":404,"timestamp":"2026-07-07T12:34:56.789Z","sequence":404}
+P 600195f8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":405,"timestamp":"2026-07-07T12:34:56.789Z","sequence":405}
+P 6d93f242 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":406,"timestamp":"2026-07-07T12:34:56.789Z","sequence":406}
+A
+P 691dd0d4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":407,"timestamp":"2026-07-07T12:34:56.789Z","sequence":407}
+P 52c62986 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":408,"timestamp":"2026-07-07T12:34:56.789Z","sequence":408}
+P 56480b10 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":409,"timestamp":"2026-07-07T12:34:56.789Z","sequence":409}
+P 6fdf8565 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":410,"timestamp":"2026-07-07T12:34:56.789Z","sequence":410}
+P 6b51a7f3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":411,"timestamp":"2026-07-07T12:34:56.789Z","sequence":411}
+P 66c3c049 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":412,"timestamp":"2026-07-07T12:34:56.789Z","sequence":412}
+P 624de2df {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":413,"timestamp":"2026-07-07T12:34:56.789Z","sequence":413}
+A
+P 7de70f3d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":414,"timestamp":"2026-07-07T12:34:56.789Z","sequence":414}
+P 79692dab {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":415,"timestamp":"2026-07-07T12:34:56.789Z","sequence":415}
+P 74fb4a11 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":416,"timestamp":"2026-07-07T12:34:56.789Z","sequence":416}
+P 70756887 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":417,"timestamp":"2026-07-07T12:34:56.789Z","sequence":417}
+P 4bae91d5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":418,"timestamp":"2026-07-07T12:34:56.789Z","sequence":418}
+P 4f20b343 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":419,"timestamp":"2026-07-07T12:34:56.789Z","sequence":419}
+P 44664d90 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":420,"timestamp":"2026-07-07T12:34:56.789Z","sequence":420}
+A
+P 40e86f06 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":421,"timestamp":"2026-07-07T12:34:56.789Z","sequence":421}
+P 4d7a08bc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":422,"timestamp":"2026-07-07T12:34:56.789Z","sequence":422}
+P 49f42a2a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":423,"timestamp":"2026-07-07T12:34:56.789Z","sequence":423}
+P 565ec7c8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":424,"timestamp":"2026-07-07T12:34:56.789Z","sequence":424}
+P 52d0e55e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":425,"timestamp":"2026-07-07T12:34:56.789Z","sequence":425}
+P 5f4282e4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":426,"timestamp":"2026-07-07T12:34:56.789Z","sequence":426}
+P 5bcca072 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":427,"timestamp":"2026-07-07T12:34:56.789Z","sequence":427}
+A
+P 60175920 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":428,"timestamp":"2026-07-07T12:34:56.789Z","sequence":428}
+P 64997bb6 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":429,"timestamp":"2026-07-07T12:34:56.789Z","sequence":429}
+P 5d0ef5c3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":430,"timestamp":"2026-07-07T12:34:56.789Z","sequence":430}
+P 5980d755 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":431,"timestamp":"2026-07-07T12:34:56.789Z","sequence":431}
+P 5412b0ef {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":432,"timestamp":"2026-07-07T12:34:56.789Z","sequence":432}
+P 509c9279 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":433,"timestamp":"2026-07-07T12:34:56.789Z","sequence":433}
+P 4f367f9b {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":434,"timestamp":"2026-07-07T12:34:56.789Z","sequence":434}
+A
+P 4bb85d0d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":435,"timestamp":"2026-07-07T12:34:56.789Z","sequence":435}
+P 462a3ab7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":436,"timestamp":"2026-07-07T12:34:56.789Z","sequence":436}
+P 42a41821 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":437,"timestamp":"2026-07-07T12:34:56.789Z","sequence":437}
+P 797fe173 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":438,"timestamp":"2026-07-07T12:34:56.789Z","sequence":438}
+P 7df1c3e5 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":439,"timestamp":"2026-07-07T12:34:56.789Z","sequence":439}
+P 1315dc7a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":440,"timestamp":"2026-07-07T12:34:56.789Z","sequence":440}
+P 179bfeec {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":441,"timestamp":"2026-07-07T12:34:56.789Z","sequence":441}
+A
+P 1a099956 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":442,"timestamp":"2026-07-07T12:34:56.789Z","sequence":442}
+P 1e87bbc0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":443,"timestamp":"2026-07-07T12:34:56.789Z","sequence":443}
+P 012d5622 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":444,"timestamp":"2026-07-07T12:34:56.789Z","sequence":444}
+P 05a374b4 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":445,"timestamp":"2026-07-07T12:34:56.789Z","sequence":445}
+P 0831130e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":446,"timestamp":"2026-07-07T12:34:56.789Z","sequence":446}
+P 0cbf3198 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":447,"timestamp":"2026-07-07T12:34:56.789Z","sequence":447}
+P 3764c8ca {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":448,"timestamp":"2026-07-07T12:34:56.789Z","sequence":448}
+A
+P 33eaea5c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":449,"timestamp":"2026-07-07T12:34:56.789Z","sequence":449}
+P 0a7d6429 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":450,"timestamp":"2026-07-07T12:34:56.789Z","sequence":450}
+P 0ef346bf {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":451,"timestamp":"2026-07-07T12:34:56.789Z","sequence":451}
+P 03612105 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":452,"timestamp":"2026-07-07T12:34:56.789Z","sequence":452}
+P 07ef0393 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":453,"timestamp":"2026-07-07T12:34:56.789Z","sequence":453}
+P 1845ee71 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":454,"timestamp":"2026-07-07T12:34:56.789Z","sequence":454}
+P 1ccbcce7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":455,"timestamp":"2026-07-07T12:34:56.789Z","sequence":455}
+A
+P 1159ab5d {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":456,"timestamp":"2026-07-07T12:34:56.789Z","sequence":456}
+P 15d789cb {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":457,"timestamp":"2026-07-07T12:34:56.789Z","sequence":457}
+P 2e0c7099 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":458,"timestamp":"2026-07-07T12:34:56.789Z","sequence":458}
+P 2a82520f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":459,"timestamp":"2026-07-07T12:34:56.789Z","sequence":459}
+P 21c4acdc {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":460,"timestamp":"2026-07-07T12:34:56.789Z","sequence":460}
+P 254a8e4a {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":461,"timestamp":"2026-07-07T12:34:56.789Z","sequence":461}
+P 28d8e9f0 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":462,"timestamp":"2026-07-07T12:34:56.789Z","sequence":462}
+A
+P 2c56cb66 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":463,"timestamp":"2026-07-07T12:34:56.789Z","sequence":463}
+P 33fc2684 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":464,"timestamp":"2026-07-07T12:34:56.789Z","sequence":464}
+P 37720412 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":465,"timestamp":"2026-07-07T12:34:56.789Z","sequence":465}
+P 3ae063a8 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":466,"timestamp":"2026-07-07T12:34:56.789Z","sequence":466}
+P 3e6e413e {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":467,"timestamp":"2026-07-07T12:34:56.789Z","sequence":467}
+P 05b5b86c {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":468,"timestamp":"2026-07-07T12:34:56.789Z","sequence":468}
+P 013b9afa {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":469,"timestamp":"2026-07-07T12:34:56.789Z","sequence":469}
+A
+P 38ac148f {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":470,"timestamp":"2026-07-07T12:34:56.789Z","sequence":470}
+P 3c223619 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":471,"timestamp":"2026-07-07T12:34:56.789Z","sequence":471}
+P 31b051a3 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":472,"timestamp":"2026-07-07T12:34:56.789Z","sequence":472}
+P 353e7335 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":473,"timestamp":"2026-07-07T12:34:56.789Z","sequence":473}
+P 2a949ed7 {"fleet":"fazenda-norte","equipment":"colheitadeira-01","spn":190,"raw_value":474,"timestamp":"2026-07-07T12:34:56.789Z","sequence":474}

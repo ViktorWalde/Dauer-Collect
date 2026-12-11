@@ -102,7 +102,7 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
     if(DAUERCOLLECT_TIDY_CACHE_DIR)
       find_package(Python3 REQUIRED COMPONENTS Interpreter)
       set(tidy_inputs_file "${PROJECT_BINARY_DIR}/tidy-inputs.txt")
-      set(tidy_inputs ${DAUERCOLLECT_PUBLIC_HEADERS} ${DAUERCOLLECT_TEST_HEADERS} ${PROJECT_SOURCE_DIR}/.clang-tidy)
+      set(tidy_inputs ${DAUERCOLLECT_PUBLIC_HEADERS} ${DAUERCOLLECT_TEST_HEADERS} ${DAUERCOLLECT_FUZZ_HEADERS} ${PROJECT_SOURCE_DIR}/.clang-tidy)
       list(JOIN tidy_inputs "\n" tidy_inputs_text)
       file(WRITE "${tidy_inputs_file}" "${tidy_inputs_text}\n")
     endif()
@@ -144,6 +144,7 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
           ${PROJECT_SOURCE_DIR}/${tidy_source}
           ${DAUERCOLLECT_PUBLIC_HEADERS}
           ${DAUERCOLLECT_TEST_HEADERS}
+          ${DAUERCOLLECT_FUZZ_HEADERS}
           ${PROJECT_SOURCE_DIR}/.clang-tidy
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
         COMMENT "clang-tidy: ${tidy_source}"
