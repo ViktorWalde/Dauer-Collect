@@ -137,7 +137,9 @@ Falha como caso padrao, tambem aqui:
 | Variacao de carga do host durante a execucao | o orcamento cresce e recua a cada amostra, nunca abaixo do piso de 80 % |
 
 Ordem de inicio: o job que mais demorou na ultima execucao comeca primeiro
-(`build/ci-state/durations-cache<0|1>`, separado por cache ligado ou nao); a espera de admissao longa (2 s) so vale atras de job que levou 20 s ou mais. Com tudo concorrente, o tempo total e o do job mais longo.
+(`build/ci-state/durations-cache<0|1>`, separado por cache ligado ou nao); a espera de
+admissao longa (2 s) so vale atras de job que levou 20 s ou mais. Com tudo concorrente, o
+tempo total e o do job mais longo.
 
 Sobrescritas: `CI_CPUS` (slots fixos), `CI_MEM_MB`, `CI_SLOT_MB`, `CI_SAMPLE_SECONDS`.
 

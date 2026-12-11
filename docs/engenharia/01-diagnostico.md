@@ -284,6 +284,27 @@ Correcao: `tools/setup-editor.sh` instala o clangd 21.1.6 por hash em
 `build/editor-tools`, e o VS Code aponta para ele (`clangd.path`). A causa (1) e de
 configuracao pessoal, fora do repositorio: decisao do dono.
 
+### E-09 [Medio] Configuracao de usuario do VS Code reescreve arquivos e roda testes (achado no M0)
+
+As configuracoes globais do VS Code valem em todo workspace, e o `.vscode/settings.json` deste
+so sobrescrevia parte delas. Medido em 2026-12-11:
+
+| Origem (configuracao de usuario) | Efeito neste repositorio |
+|---|---|
+| `formatOnSave` com markdownlint, JSON, YAML, ruff e Dockerfile, mais `autoSave` ao perder foco | salvar reescrevia tabelas de 21 documentos, os presets de uma linha, o alinhamento manual de `ci/checks/layers.py` -- diff que ninguem pediu |
+| TestMate ligado com padrao `build*/**/*tests*`; CTest desligado no painel de testes | a descoberta executa cada binario com `--help`; o harness ignora argumentos e roda a suite inteira, inclusive o teste de queda, em cada `build/` |
+| SonarLint sem base de compilacao | 456 regras C++ alem do `.clang-tidy` e aviso a cada arquivo aberto |
+| markdownlint e hadolint com regras padrao | ~1600 avisos nos docs (linha de 80 colunas, estilo de tabela) e 3 no Dockerfile, que nenhum portao confere |
+
+Fora da configuracao de usuario: o `lcov.info` vem do container com caminhos em `/tmp/work`,
+e o Coverage Gutters nunca casava arquivo algum; o `launch.json` depurava o binario que
+estivesse no disco, mesmo desatualizado.
+
+Correcao: o `.vscode/settings.json` de referencia ([06](06-ambiente.md), secao 3.2) sobrescreve
+cada uma dessas, e todo `launch` passa a compilar antes. Os avisos de markdown que eram
+defeito de fato (URL solta, bloco de codigo sem linguagem, linha longa) foram corrigidos nos
+documentos.
+
 ## Trabalho congelado
 
 Em `git stash` (`stash@{0}`, "congelado 2026-12-10"), a ser reavaliado depois desta etapa e da
