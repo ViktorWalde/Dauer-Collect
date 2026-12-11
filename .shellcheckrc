@@ -1,0 +1,4 @@
+# Configuracao do shellcheck para todo o repositorio (lida tambem pelo job static).
+# Resolve `source` relativo ao proprio script, como os jobs de ci/jobs fazem.
+source-path=SCRIPTDIR
+external-sources=true

@@ -190,27 +190,40 @@ Rotina antes de fechar uma mudanca -- build, testes e os dois portoes estaticos:
 cmake --workflow --preset gates
 ```
 
-### Rodando a CI localmente
+### CI local e GitHub Actions: o mesmo ponto de entrada
 
-A CI executa em `ubuntu-24.04`, com o g++-14 e o clang do proprio distro (18). Uma maquina
-de desenvolvimento raramente e essa -- em Debian 13 o clang e o 19 --, e o mesmo arquivo
-pode passar aqui e reprovar la. [`scripts/ci-local.sh`](scripts/ci-local.sh) tira essa
-diferenca do caminho: roda a matriz inteira dentro de um container `ubuntu:24.04`, com as
-mesmas versoes fixadas de clang-format e clang-tidy, lidas do proprio workflow.
+Todo job da CI e um script em [`ci/jobs/`](ci/jobs), executado dentro da imagem de
+[`ci/image/`](ci/image/Dockerfile): Ubuntu 24.04 com base fixada por digest, pacotes do apt
+fixados por snapshot datado (GCC 14, clang 18, CMake, Valgrind, cppcheck) e ferramentas
+estaticas fixadas por versao e hash. O GitHub Actions so constroi essa imagem e chama
+[`ci/run-local.sh`](ci/run-local.sh) -- o mesmo comando que roda aqui. Nao ha "passa aqui e
+reprova la" por diferenca de toolchain ou de passo.
 
 ```bash
-scripts/ci-local.sh              # os seis jobs, na ordem da CI
-scripts/ci-local.sh gates        # so os portoes estaticos
-scripts/ci-local.sh debug mqtt   # os jobs listados
+ci/run-local.sh quick            # static + gcc debug: antes de cada push
+ci/run-local.sh pr               # exatamente o conjunto do PR
+ci/run-local.sh asan valgrind    # jobs avulsos
 ```
 
-Precisa apenas de docker no host. Nao toca o `build/` local (a arvore entra no container
-por tar, sem `build/` nem `.git/`) e sobe o broker do job de MQTT numa rede propria, sem
-ocupar a porta 1883. A imagem e construida uma vez; depois disso um job isolado leva menos
-de um minuto.
+Jobs: `static` (clang-format, clang-tidy, cppcheck, regra de camadas, shellcheck,
+actionlint), `gcc-debug`, `clang-debug`, `gcc-release`, `asan`, `hardened` (libstdc++ em
+modo depuracao + FORTIFY), `valgrind`, `coverage` (piso em `ci/coverage-floor.txt`, que so
+sobe), `mqtt` (contrato contra Mosquitto) e, no noturno, `flaky`. No Actions, o `gcc-debug`
+roda tambem num runner arm64, a arquitetura do alvo.
 
-Diferenca deliberada em relacao a CI: ela enxerga o commit enviado, e o script enxerga a
-arvore de trabalho -- e o que o torna util antes de commitar.
+Os jobs rodam ao mesmo tempo, dentro de um orcamento unico que se adapta a maquina: no
+minimo 80 % dos CPUs, mais o que estiver livre, e a RAM disponivel menos uma reserva para o
+resto do sistema. Localmente, ccache e um cache do veredito do clang-tidy aceleram a volta;
+no Actions e no `nightly` eles ficam desligados. Detalhes em
+[docs/engenharia/05](docs/engenharia/05-verificacao-e-ci.md#31-paralelismo-e-orcamento-de-recursos).
+
+Precisa apenas de docker no host. A arvore entra no container por tar, sem `build/` nem
+`.git/`; relatorios (JUnit, cobertura) saem em `build/ci-out/<job>`. `scripts/ci-local.sh`
+continua funcionando como atalho, com os nomes antigos de job.
+
+Hooks opcionais, versionados em `tools/hooks/`: `tools/install-hooks.sh` liga um
+`pre-commit` que confere formatacao dos arquivos do commit e um `pre-push` que roda
+`ci/run-local.sh quick`.
 
 ## Rodando
 
@@ -280,7 +293,7 @@ inclusive sob sanitizers.
 `clang-format` 18 quebra trailing return type de um jeito e 19+ de outro, entao o mesmo
 arquivo passa numa maquina e reprova em outra. O `clang-tidy` roda com
 `WarningsAsErrors` ligado e ganha checks a cada versao, com o mesmo efeito. A CI fixa as
-duas versoes (ver `.github/workflows/ci.yml`); localmente, use a mesma serie maior:
+duas versoes (ver `ci/image/static-tools.txt`); localmente, use a mesma serie maior:
 
 ```bash
 sudo apt-get install -y clang-format clang-tidy   # se o distro ja tiver 19+

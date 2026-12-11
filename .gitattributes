@@ -1,0 +1,10 @@
+# Fim de linha fixo no repositorio, independente do core.autocrlf de quem clona.
+#
+# Sem isto, uma maquina com autocrlf ligado converte CRLF em LF no commit -- inclusive em
+# fixture de teste que tem CRLF de proposito, e o teste passa a testar outra coisa sem
+# ninguem perceber.
+* text=auto eol=lf
+
+# Entradas de teste sao bytes, nao texto: nunca converter, nunca mostrar diff de linha.
+fuzz/corpus/** binary
+tests/fixtures/** binary

@@ -65,3 +65,6 @@ core
 # Material de estudo pessoal, mantido fora do repositorio publico de proposito.
 # O arquivo continua em docs/ na maquina de quem estuda; ele so nao e versionado.
 docs/ESTUDO.md
+
+# Bytecode do Python gerado ao rodar os scripts da CI.
+__pycache__/

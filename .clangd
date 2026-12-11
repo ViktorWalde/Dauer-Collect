@@ -1,19 +1,15 @@
 CompileFlags:
   CompilationDatabase: build/debug
-  # O build usa g++ 15, mas o clangd (clang 21) escolhe sozinho a maior versao de GCC
-  # instalada. Aqui existe /usr/lib/gcc/x86_64-linux-gnu/16 vindo de libgcc-16-dev e
-  # gfortran-16, com os crt*.o mas sem libstdc++: o clangd seleciona a 16 e nao acha
-  # nenhum header da stdlib. Fixar a 15 alinha o editor ao compilador real do build.
+  # Nenhum caminho de maquina aqui. A versao anterior fixava --gcc-install-dir para o GCC 15
+  # de um Debian especifico; em qualquer outra maquina o caminho nao existia e o clangd
+  # perdia a biblioteca padrao inteira (docs/engenharia/01-diagnostico.md, E-01).
   #
-  # O CMakeLists resolve isto sozinho para clang-tidy e para builds com clang, mas o
-  # clangd le este arquivo antes de qualquer configure, entao aqui o caminho e fixo.
-  # Ao trocar de toolchain, o valor certo vem de:
+  # O alinhamento com o compilador real agora vem de quem inicia o clangd, com
   #
-  #     dirname "$(g++ -print-libgcc-file-name)"
-  Add:
-    [
-      --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15,
-    ]
+  #     --query-driver=/usr/bin/g++*,/usr/bin/c++,/usr/bin/clang++*
+  #
+  # que faz o clangd perguntar ao proprio g++ do compile_commands.json onde estao os headers
+  # da stdlib. No VS Code isso vai em `clangd.arguments` (docs/engenharia/06-ambiente.md).
   Remove:
     [
       -Wduplicated-branches,

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Antes de enviar: a CI rapida na imagem fixada (portoes estaticos + gcc debug).
+# Para pular num caso consciente: git push --no-verify.
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/ci/run-local.sh" quick

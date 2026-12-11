@@ -1,0 +1,18 @@
+# Ferramentas estaticas da CI, em versao fixa e com hash (pip --require-hashes).
+#
+# Vem do PyPI, e nao do distro: clang-format quebra trailing return type de um jeito no 18 e
+# de outro no 19+, e clang-tidy ganha checks a cada versao com WarningsAsErrors ligado. Sem
+# pino, o mesmo arquivo passa numa maquina e reprova em outra. Os hashes cobrem as wheels
+# x86_64 e aarch64. Ao subir de versao: trocar versao e hashes juntos e reformatar o repo.
+clang-format==21.1.8 \
+    --hash=sha256:d12b864b596b80810cdd7f97556c485dc09cfe2952503958535f01359e025fbb \
+    --hash=sha256:c2a044953efab5f7d0261f3a76aabc01358592faac1b73af38d8c83db6e91a69
+clang-tidy==21.1.6 \
+    --hash=sha256:685e549e80461afb0f0c420ecfd0427e8bf38b927e989bdfee49dab4a9794cd1 \
+    --hash=sha256:d954cc13d87aa6ba847eac4d26bec019024c54c2968389444eed6d4201ec45e6
+# ninja 1.13: primeiro com cliente do jobserver do GNU make (fifo). E por ele que os jobs
+# concorrentes de ci/run-local.sh dividem um orcamento unico de CPU (ci/jobserver.sh). O
+# ninja do distro (1.11) ignora o jobserver e usaria todos os CPUs em cada job.
+ninja==1.13.2 \
+    --hash=sha256:65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c \
+    --hash=sha256:d775a5e43e9088f507a6250d57fcf5678eb31268c545feb5064ffeee33735622
