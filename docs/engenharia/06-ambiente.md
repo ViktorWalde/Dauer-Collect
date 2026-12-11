@@ -75,6 +75,8 @@ projeto.
   // --help para descobrir o framework; o harness ignora argumentos e rodaria a suite inteira.
   "cmake.ctest.testExplorerIntegrationEnabled": true,
   "testMate.cpp.test.executables": "",
+  // Sem argumentos extras de ctest: o preset de teste ja traz outputOnFailure.
+  "cmake.ctestArgs": [],
 
   // Formatar ao salvar so o C++, com o clang-format do clangd fixado. Os formatadores de
   // markdown, JSON, YAML, Python e Dockerfile reescreveriam arquivos escritos a mao.
@@ -113,8 +115,9 @@ projeto.
 ```
 
 Uma vez por clone, alem de `tools/setup-editor.sh`: **CMake: Select Configure Preset** ->
-`debug`. Sem preset escolhido, o CMake Tools nao configura nem lista os testes do CTest; a
-escolha fica gravada no estado do workspace, fora do repositorio.
+`debug` (no painel do CMake, Project Status -> Configure; a barra de status nao mostra mais o
+preset). Sem preset escolhido, o CMake Tools nao configura nem lista os testes do CTest. A
+escolha fica no estado global do VS Code, por caminho da pasta, fora do repositorio.
 
 ### 3.3 `.vscode/tasks.json` (resumo)
 
