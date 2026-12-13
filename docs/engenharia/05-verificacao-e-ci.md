@@ -50,7 +50,7 @@ fora do repositorio.
 
 | Camada | O que prova | Ferramenta | Onde roda |
 |---|---|---|---|
-| Estatica | estilo, defeitos detectaveis sem executar | clang-format, clang-tidy, cppcheck, regra de dependencia entre camadas, actionlint, shellcheck | todo PR |
+| Estatica | estilo, defeitos detectaveis sem executar | clang-format, clang-tidy, cppcheck, regra de dependencia entre camadas, base de compilacao coerente, actionlint, shellcheck | todo PR |
 | Unidade | logica de cada componente, sobre portas falsas | harness atual + CTest | todo PR, todas as variantes |
 | Propriedade / fuzz | parsers e formatos contra entrada arbitraria; ida e volta; equivalencia com referencia | libFuzzer + corpus versionado | regressao em todo PR; campanha noturna |
 | Contrato | o que o projeto leu da especificacao bate com implementacoes reais | Mosquitto (MQTT), DDS entre processos | todo PR |
@@ -261,6 +261,7 @@ deterministico, no `nightly`. Depende de um spike e de um rootfs aarch64 (M2).
 | Cobertura de linhas e ramos (llvm-cov) | o valor medido no M0 | **catraca**: nunca diminui |
 | Corpus de fuzz | 100 % das entradas passam | todo crash minimizado vira entrada do corpus |
 | Regra de camadas | `domain`/`app` sem include de adaptador | -- |
+| Base de compilacao | no `compile_commands.json`, cada fonte uma vez (o clang-tidy analisa uma vez por entrada) e um so `-std=` (o padrao do compilador muda entre host e CI) | -- |
 | Tempo do PR | <= 15 min | job que passar disso vai para o noturno |
 
 ## 6. Rastreabilidade

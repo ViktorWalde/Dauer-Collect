@@ -16,6 +16,7 @@ Dauer-Collect/
 |   |-- image/Dockerfile      toolchain da CI: base por digest, apt por snapshot
 |   |-- jobs/                 um script por job; chamado pelo Actions e pelo local
 |   |-- checks/layers.py      regra de dependencia entre camadas
+|   |-- checks/compile_db.py  base de compilacao: fonte unica, um so -std
 |   |-- lib.sh                comum aos jobs (preset, ctest no orcamento, ccache)
 |   |-- jobserver.sh          orcamento de CPU/RAM e jobserver dos jobs concorrentes
 |   |-- tidy_cache.py         cache de veredito do clang-tidy, por conteudo
