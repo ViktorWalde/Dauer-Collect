@@ -287,6 +287,16 @@ if(DAUERCOLLECT_BUILD_TESTS)
   set(DAUERCOLLECT_FUZZ_LABELS_platform "RNF-04;RNF-51")
   set(DAUERCOLLECT_FUZZ_LABELS_reading_roundtrip "RNF-04")
 
+  # Sem libFuzzer, o `main` de fuzz/support/ e o mesmo em todos os alvos: compila uma vez,
+  # numa biblioteca de objetos. Como fonte de cada alvo, ele aparecia uma vez por alvo no
+  # compile_commands.json, e o clang-tidy do job static o analisava outras tantas vezes. Nao
+  # usa a biblioteca, entao nao herda dela o padrao: declara o mesmo C++23.
+  if(NOT DAUERCOLLECT_ENABLE_LIBFUZZER)
+    add_library(dauercollect_fuzz_standalone OBJECT ${DAUERCOLLECT_FUZZ_SUPPORT_SOURCES})
+    target_compile_features(dauercollect_fuzz_standalone PRIVATE cxx_std_23)
+    dauercollect_configure_target(dauercollect_fuzz_standalone)
+  endif()
+
   foreach(fuzz_target IN LISTS DAUERCOLLECT_FUZZ_TARGETS)
     set(fuzz_executable dauercollect_${fuzz_target}_fuzz)
     set(fuzz_corpus ${PROJECT_SOURCE_DIR}/fuzz/corpus/${fuzz_target})
@@ -302,7 +312,7 @@ if(DAUERCOLLECT_BUILD_TESTS)
       # (ci/jobs/fuzz.sh), com semente fixa.
       add_test(NAME fuzz_${fuzz_target} COMMAND ${fuzz_executable} -runs=0 ${fuzz_corpus})
     else()
-      target_sources(${fuzz_executable} PRIVATE ${DAUERCOLLECT_FUZZ_SUPPORT_SOURCES})
+      target_link_libraries(${fuzz_executable} PRIVATE dauercollect_fuzz_standalone)
       add_test(NAME fuzz_${fuzz_target} COMMAND ${fuzz_executable} ${fuzz_corpus})
     endif()
 
