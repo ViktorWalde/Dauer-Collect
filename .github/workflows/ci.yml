@@ -47,7 +47,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/ci-image
 
-  # Primeiro os portoes estaticos, que sao baratos: formatacao errada nao gasta a matriz.
+  # static e build-test rodam juntos, depois da imagem. Em serie, o static (~2,5 min, quase
+  # todo clang-tidy) segurava a matriz inteira: no PR #6 eram 3 de ~5 min de espera. O custo
+  # e a matriz rodar num PR que o static reprova; o repositorio e publico e os runners
+  # padrao do Actions nao cobram minutos.
   static:
     name: static
     needs: image
@@ -75,7 +78,7 @@ jobs:
 
   build-test:
     name: ${{ matrix.name }}
-    needs: static
+    needs: image
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     permissions:
