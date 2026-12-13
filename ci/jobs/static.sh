@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Portoes estaticos: formatacao, clang-tidy, cppcheck, regra de camadas, shell e workflows.
+# Portoes estaticos: formatacao, clang-tidy, cppcheck, regra de camadas, base de
+# compilacao coerente, shell e workflows.
 # shellcheck source=../lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
@@ -16,6 +17,9 @@ if [[ -n "${CI_CACHE_DIR:-}" ]]; then
   : >"$TIDY_CACHE_LOG"
 fi
 cmake --preset debug "${tidy_cache[@]}" >/dev/null
+
+ci_log "base de compilacao: cada fonte uma vez, um so -std"
+python3 -I ci/checks/compile_db.py build/debug/compile_commands.json
 
 ci_log "clang-format + clang-tidy (versoes de ci/image/static-tools.txt)"
 cmake --build --preset debug-gates
