@@ -4,6 +4,8 @@
 # medicao e reproduzivel: toolchain fixada e testes deterministicos (30 repeticoes em ordem
 # aleatoria sem divergencia, 2026-12-10).
 #
-# Medido em 2026-12-10 (M0): linhas 90.33%, ramos 78.87%, funcoes 97.96%, regioes 92.05%.
-LINES_FLOOR=90
-BRANCHES_FLOOR=78
+# Historico de medicoes na imagem da CI:
+# - 2026-12-10 (M0): linhas 90.33%, ramos 78.87%, funcoes 97.96%, regioes 92.05%.
+# - 2026-12-29 (M1, apos #4 e #6): linhas 93.03%, ramos 85.02%, funcoes 97.96%, regioes 94.84%.
+LINES_FLOOR=93
+BRANCHES_FLOOR=85
