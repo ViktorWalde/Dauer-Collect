@@ -1,19 +1,19 @@
-# Portoes estaticos: clang-format, clang-tidy e cppcheck. So no build de topo.
+# Static gates: clang-format, clang-tidy, and cppcheck. Top-level build only.
 
-# Alvo indisponivel nao pode ser alvo ausente. Sem isto, `--target check-format` numa
-# maquina sem clang-format falha com "unknown target", que se le como erro de digitacao;
-# a rotina documentada no README passava a nao existir em silencio.
+# An unavailable tool target must not be a missing target. Otherwise `--target check-format`
+# on a machine without clang-format fails with "unknown target", which reads like a typo and
+# makes the documented workflow silently disappear.
 function(dauercollect_add_unavailable_tool_target target_name tool_name)
   add_custom_target(
     ${target_name}
     COMMAND
       ${CMAKE_COMMAND} -E echo
-      "Alvo '${target_name}' indisponivel: '${tool_name}' nao foi encontrado no PATH."
+      "Target '${target_name}' is unavailable: '${tool_name}' was not found in PATH."
     COMMAND
       ${CMAKE_COMMAND} -E echo
-      "Instale '${tool_name}' e rode o configure de novo para reativar este portao."
+      "Install '${tool_name}' and re-run configure to enable this gate."
     COMMAND ${CMAKE_COMMAND} -E false
-    COMMENT "Portao '${target_name}' indisponivel: falta ${tool_name}"
+    COMMENT "Gate '${target_name}' unavailable: missing ${tool_name}"
     VERBATIM
   )
 endfunction()
@@ -38,16 +38,16 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
       VERBATIM
     )
   else()
-    message(STATUS "clang-format nao encontrado: alvos 'format' e 'check-format' inativos")
+    message(STATUS "clang-format not found: 'format' and 'check-format' targets disabled")
     dauercollect_add_unavailable_tool_target(format clang-format)
     dauercollect_add_unavailable_tool_target(check-format clang-format)
   endif()
 
   find_program(DAUERCOLLECT_CLANG_TIDY_EXE NAMES clang-tidy)
 
-  # Argumentos comuns ao clang-tidy rodando durante a compilacao (preset debug-tidy) e ao
-  # alvo `tidy`. Sem --gcc-install-dir, o clang-tidy nao acha a stdlib e transforma todo
-  # arquivo em erro de parse, o que gera falso positivo em vez de silencio.
+  # Common arguments for clang-tidy running during compilation (debug-tidy preset) and the
+  # `tidy` target. Without --gcc-install-dir, clang-tidy cannot find the stdlib and turns
+  # every file into a parse error instead of analyzing it cleanly.
   set(DAUERCOLLECT_CLANG_TIDY_EXTRA_ARGS --extra-arg=-Wno-unknown-warning-option)
   if(DAUERCOLLECT_CLANG_GCC_ARG)
     list(APPEND DAUERCOLLECT_CLANG_TIDY_EXTRA_ARGS --extra-arg=${DAUERCOLLECT_CLANG_GCC_ARG})
@@ -84,25 +84,25 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
   endif()
 
   if(DAUERCOLLECT_CLANG_TIDY_EXE)
-    # Um comando por arquivo, cada um com seu stamp, em vez de uma unica chamada com a
-    # lista inteira. O clang-tidy nao paraleliza sozinho e reanalisa toda a libstdc++ por
-    # arquivo; em serie, o portao levava ~40 s para seis arquivos e cresceria linearmente.
-    # Como comandos independentes, o ninja distribui pelos jobs disponiveis e so refaz o
-    # que ficou desatualizado, entao editar um arquivo custa uma analise, nao todas.
+    # One command per file, each with its own stamp, instead of a single invocation over the
+    # entire list. clang-tidy does not parallelize on its own and re-parses libstdc++ per
+    # file; serially, the gate took ~40 s for six files and would grow linearly. As
+    # independent commands, Ninja distributes them across available jobs and only re-runs
+    # stale files, so editing one file costs one analysis, not all of them.
     #
-    # A dependencia inclui todos os headers do projeto, e nao apenas o .cpp: o clang-tidy
-    # nao produz depfile, e um stamp que ignorasse headers ficaria valido depois de uma
-    # mudanca de header, escondendo aviso novo justamente onde ele apareceria.
+    # Dependencies include every project header, not just the .cpp: clang-tidy does not emit
+    # a depfile, and a stamp ignoring headers would remain valid after a header edit, hiding
+    # new warnings right where they would appear.
     #
-    # Com DAUERCOLLECT_TIDY_CACHE_DIR, cada analise passa por ci/tidy_cache.py, que guarda o
-    # veredito de sucesso fora do build/ e o reaproveita entre containers da CI. A chave
-    # cobre as mesmas entradas deste DEPENDS, listadas em tidy-inputs.txt.
-    set(DAUERCOLLECT_TIDY_CACHE_DIR "" CACHE PATH "Cache de resultado do clang-tidy (vazio = desligado)")
+    # With DAUERCOLLECT_TIDY_CACHE_DIR set, each run goes through ci/tidy_cache.py, which
+    # stores passing verdicts outside build/ and reuses them across CI containers. The key
+    # covers the same inputs listed in DEPENDS via tidy-inputs.txt.
+    set(DAUERCOLLECT_TIDY_CACHE_DIR "" CACHE PATH "clang-tidy result cache directory (empty = disabled)")
     set(tidy_launcher "")
     if(DAUERCOLLECT_TIDY_CACHE_DIR)
       find_package(Python3 REQUIRED COMPONENTS Interpreter)
       set(tidy_inputs_file "${PROJECT_BINARY_DIR}/tidy-inputs.txt")
-      set(tidy_inputs ${DAUERCOLLECT_PUBLIC_HEADERS} ${DAUERCOLLECT_TEST_HEADERS} ${DAUERCOLLECT_FUZZ_HEADERS} ${PROJECT_SOURCE_DIR}/.clang-tidy)
+      set(tidy_inputs ${DAUERCOLLECT_PUBLIC_HEADERS} ${DAUERCOLLECT_INTERNAL_HEADERS} ${DAUERCOLLECT_TEST_HEADERS} ${DAUERCOLLECT_FUZZ_HEADERS} ${PROJECT_SOURCE_DIR}/.clang-tidy)
       list(JOIN tidy_inputs "\n" tidy_inputs_text)
       file(WRITE "${tidy_inputs_file}" "${tidy_inputs_text}\n")
     endif()
@@ -143,6 +143,7 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
         DEPENDS
           ${PROJECT_SOURCE_DIR}/${tidy_source}
           ${DAUERCOLLECT_PUBLIC_HEADERS}
+          ${DAUERCOLLECT_INTERNAL_HEADERS}
           ${DAUERCOLLECT_TEST_HEADERS}
           ${DAUERCOLLECT_FUZZ_HEADERS}
           ${PROJECT_SOURCE_DIR}/.clang-tidy
@@ -156,14 +157,14 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
 
     add_custom_target(tidy DEPENDS ${DAUERCOLLECT_TIDY_STAMPS})
   else()
-    message(STATUS "clang-tidy nao encontrado: alvo 'tidy' inativo")
+    message(STATUS "clang-tidy not found: 'tidy' target disabled")
     dauercollect_add_unavailable_tool_target(tidy clang-tidy)
   endif()
 
-  # cppcheck: segundo analisador estatico, com motor proprio (nao e clang). Pega classes de
-  # erro diferentes das do clang-tidy -- fluxo de valor entre funcoes, recurso nao liberado
-  # em caminho de erro. Fica fora de `gates` porque sua versao vem do distro e nao ha wheel
-  # fixavel como a do clang; o veredito e o da imagem da CI (ci/image), onde a versao e fixa.
+  # cppcheck: second static analyzer with its own engine (non-Clang). Catches different bug
+  # classes than clang-tidy -- interprocedural value flow, leaked resources on error paths.
+  # Kept out of `gates` because its version comes from the distro with no pinnable wheel like
+  # Clang; the authoritative verdict comes from the CI image (ci/image) where it is pinned.
   find_program(DAUERCOLLECT_CPPCHECK_EXE NAMES cppcheck)
   if(DAUERCOLLECT_CPPCHECK_EXE)
     add_custom_target(
@@ -178,16 +179,16 @@ if(DAUERCOLLECT_IS_TOP_LEVEL)
         --suppressions-list=${PROJECT_SOURCE_DIR}/cmake/cppcheck-suppressions.txt
         -i${PROJECT_BINARY_DIR}
       WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-      COMMENT "Analise estatica com cppcheck"
+      COMMENT "Static analysis with cppcheck"
       VERBATIM
     )
   else()
-    message(STATUS "cppcheck nao encontrado: alvo 'cppcheck' inativo")
+    message(STATUS "cppcheck not found: 'cppcheck' target disabled")
     dauercollect_add_unavailable_tool_target(cppcheck cppcheck)
   endif()
 
-  # Um alvo para os dois portoes estaticos, para a rotina de fechar mudanca nao depender
-  # de lembrar a lista certa de alvos na ordem certa.
-  add_custom_target(gates COMMENT "Rodando portoes estaticos: check-format e tidy")
+  # Single target for both static gates so the pre-merge routine does not rely on
+  # remembering the exact target list and order.
+  add_custom_target(gates COMMENT "Running static gates: check-format and tidy")
   add_dependencies(gates check-format tidy)
 endif()

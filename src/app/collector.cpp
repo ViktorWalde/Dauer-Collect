@@ -1,3 +1,11 @@
+/// Responsibility: Coordinate each collection cycle across the acquisition, queue, and
+/// uplink ports, enforcing persist-before-publish, ack-after-publish, and stop-on-failure
+/// ordering invariants.
+/// Role: coordinator
+/// Orchestrated by: apps/dauercollect
+/// Criticality: data, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Application
+
 #include "dauercollect/app/collector.hpp"
 
 #include "dauercollect/acquisition/reading_source.hpp"
@@ -45,9 +53,9 @@ auto Collector::flush(std::size_t max_readings) -> CycleReport {
       break;
     }
 
-    // `ack` depois do sucesso, e so aqui. Uma queda entre publicar e confirmar
-    // reapresenta esta leitura no proximo boot -- duplicata, que o consumidor resolve
-    // por sequencia. A ordem inversa transformaria a mesma queda em perda definitiva.
+    // `ack` only after confirmed delivery, and only here. A crash between publish and ack
+    // replays this reading on next startup -- a duplicate that the consumer deduplicates by
+    // sequence. Reversing the order would turn the same crash into permanent data loss.
     queue_->ack(*pending);
     ++report.published;
   }

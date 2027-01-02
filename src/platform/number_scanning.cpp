@@ -1,3 +1,10 @@
+/// Responsibility: Parse canonical unsigned decimal and fixed-width hexadecimal integers
+/// without locale dependence, leading-zero ambiguity, or silent narrowing.
+/// Role: specialist
+/// Orchestrated by: serialization, queue/journal_format, app/config
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Platform
+
 #include "dauercollect/platform/number_scanning.hpp"
 
 #include <charconv>
@@ -20,17 +27,18 @@ auto scan_unsigned(std::string_view text, int base) noexcept -> std::optional<Sc
   const char* const end = begin + text.size();
   const auto [stop, error] = std::from_chars(begin, end, value, base);
 
-  // `stop == begin` cobre o texto que nem comeca com digito; `errc::result_out_of_range`
-  // cobre o numero grande demais, que `from_chars` sinaliza em vez de truncar.
+  // `stop == begin` covers text that does not even begin with a digit;
+  // `errc::result_out_of_range` covers overflow, which `from_chars` reports instead of
+  // truncating.
   if (error != std::errc{} || stop == begin) {
     return std::nullopt;
   }
 
   const auto length = static_cast<std::size_t>(stop - begin);
 
-  // Zero a esquerda: `0` sozinho vale, `007` nao. Sem esta recusa, o mesmo registro teria
-  // varias grafias validas e a comparacao byte a byte do journal deixaria de significar
-  // alguma coisa.
+  // Reject leading zeros: standalone `0` is valid, `007` is not. Without this check, one
+  // record could have multiple valid spellings and byte-level journal comparisons would lose
+  // meaning.
   if (length > 1 && text.front() == '0') {
     return std::nullopt;
   }
@@ -48,9 +56,9 @@ auto parse_fixed_hex(std::string_view text, std::uint32_t& target) noexcept -> b
   std::uint32_t value = 0;
 
   for (const char character : text) {
-    // Tabela de digitos escrita a mao em vez de `std::isxdigit`: as funcoes de `<cctype>`
-    // dependem da locale ativa e recebem `int`, o que as torna uma fonte classica de
-    // comportamento indefinido com `char` de valor negativo.
+    // Hand-written ASCII digit decoding instead of `std::isxdigit`: `<cctype>` functions
+    // depend on the active locale and accept `int`, making negative `char` values a classic
+    // source of undefined behavior.
     std::uint32_t digit = 0;
 
     if (character >= '0' && character <= '9') {

@@ -1,13 +1,13 @@
-// Alvo: utilitarios de plataforma, contra implementacoes de referencia (teste diferencial).
+// Target: platform utilities tested differentially against naive reference implementations.
 //
-// `scan_unsigned`, `parse_fixed_hex` e `crc32` sao pequenos o bastante para ter uma versao
-// ingenua, obviamente correta e lenta, escrita aqui. O fuzzer procura qualquer entrada em
-// que as duas discordem. Propriedades:
-//   1. scan_unsigned == referencia (decimal e hexadecimal), inclusive na recusa de zero a
-//      esquerda e de estouro;
-//   2. parse_fixed_hex == referencia, e nao toca o destino quando recusa;
-//   3. crc32 == CRC-32 bit a bit com o polinomio refletido 0xEDB88320;
-//   4. parse_exact<uint16_t> recusa tudo que nao cabe, em vez de truncar.
+// `scan_unsigned`, `parse_fixed_hex`, and `crc32` are small enough to pair with obvious,
+// straightforward reference versions right here. The fuzzer searches for any input where the
+// two disagree. Properties:
+//   1. scan_unsigned == reference (base 10 and base 16), including leading-zero and overflow
+//      rejection;
+//   2. parse_fixed_hex == reference, and leaves `target` untouched on rejection;
+//   3. crc32 == bit-by-bit CRC-32 with reflected polynomial 0xEDB88320;
+//   4. parse_exact<uint16_t> rejects anything out of range rather than truncating.
 
 #include "dauercollect/platform/crc32.hpp"
 #include "dauercollect/platform/number_scanning.hpp"
@@ -39,7 +39,7 @@ namespace {
   return std::nullopt;
 }
 
-/// Referencia de `scan_unsigned`: prefixo de digitos da base, sem zero a esquerda, sem estouro.
+/// Reference `scan_unsigned`: prefix of base digits, no leading zero, no overflow.
 [[nodiscard]] auto reference_scan(std::string_view text, std::uint32_t base)
     -> std::optional<platform::ScannedNumber> {
   std::uint64_t value = 0;
@@ -53,7 +53,7 @@ namespace {
     }
 
     if (value > (std::numeric_limits<std::uint64_t>::max() - *digit) / base) {
-      return std::nullopt; // estouro: recusa, nunca trunca
+      return std::nullopt; // overflow: reject, never truncate
     }
 
     value = (value * base) + *digit;
@@ -85,12 +85,11 @@ auto check_scan(std::string_view text, std::uint32_t base) -> void {
   const auto actual = platform::scan_unsigned(text, static_cast<int>(base));
   const auto expected = reference_scan(text, base);
 
-  require(actual.has_value() == expected.has_value(),
-          "scan_unsigned aceita o mesmo que a referencia");
+  require(actual.has_value() == expected.has_value(), "scan_unsigned agrees with reference");
 
   if (actual.has_value() && expected.has_value()) {
     require(actual->value == expected->value && actual->length == expected->length,
-            "scan_unsigned le o mesmo valor e o mesmo comprimento que a referencia");
+            "scan_unsigned produces same value and length as reference");
   }
 }
 
@@ -113,9 +112,9 @@ auto check_fixed_hex(std::string_view text) -> void {
     expected = (expected << 4U) | *digit;
   }
 
-  require(accepted == all_hex, "parse_fixed_hex aceita exatamente 1 a 8 digitos hexadecimais");
+  require(accepted == all_hex, "parse_fixed_hex accepts exactly 1 to 8 hex digits");
   require(accepted ? target == expected : target == sentinel,
-          "parse_fixed_hex escreve o valor certo, ou nao escreve nada");
+          "parse_fixed_hex writes exact value on success or leaves target untouched");
 }
 
 auto check_parse_exact(std::string_view text) -> void {
@@ -125,16 +124,17 @@ auto check_parse_exact(std::string_view text) -> void {
   const bool expected = scanned.has_value() && scanned->length == text.size() &&
                         scanned->value <= std::numeric_limits<std::uint16_t>::max();
 
-  require(accepted == expected, "parse_exact<uint16_t> aceita o texto inteiro e so o que cabe");
+  require(accepted == expected,
+          "parse_exact<uint16_t> consumes full text and only values that fit");
 
   if (accepted && scanned.has_value()) {
-    require(target == scanned->value, "parse_exact<uint16_t> nao trunca");
+    require(target == scanned->value, "parse_exact<uint16_t> does not truncate");
   }
 }
 
 } // namespace
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   const auto text = FuzzInput::as_string(std::span{data, size});
 
@@ -142,7 +142,7 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
   check_scan(text, 16);
   check_fixed_hex(text);
   check_parse_exact(text);
-  require(platform::crc32(text) == reference_crc32(text), "crc32 == CRC-32 bit a bit");
+  require(platform::crc32(text) == reference_crc32(text), "crc32 == bit-by-bit CRC-32");
 
   return 0;
 }

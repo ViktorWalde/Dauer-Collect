@@ -1,33 +1,32 @@
 #!/usr/bin/env bash
-# Funcoes comuns dos jobs. Lido com `source`; nao executa nada sozinho.
+# Shared helpers for CI jobs. Loaded via `source`; does nothing when executed directly.
 #
-# Os jobs rodam dentro da imagem da CI (ci/image), chamados por ci/run-local.sh -- tanto na
-# maquina de quem desenvolve quanto no GitHub Actions. Nada aqui sabe em qual dos dois esta.
+# Jobs run inside the CI image (ci/image), invoked by ci/run-local.sh -- both on developer
+# machines and on GitHub Actions. Nothing here knows or cares which environment it is in.
 
 set -euo pipefail
 
-# Deterministico por construcao: fuso, locale e saida de teste nao podem variar com a
-# maquina que roda.
+# Deterministic by construction: timezone, locale, and test output must not vary by host.
 export TZ=UTC
 export LC_ALL=C.UTF-8
 export CTEST_OUTPUT_ON_FAILURE=1
 
-# Onde o job deixa relatorios (JUnit, cobertura). ci/run-local.sh monta este diretorio do
-# host em /out; fora do container cai em build/ci-out.
+# Where the job writes reports (JUnit, coverage). ci/run-local.sh bind-mounts this host
+# directory at /out; outside the container it falls back to build/ci-out.
 CI_OUT="${CI_OUT:-build/ci-out}"
 mkdir -p "$CI_OUT"
 
 ci_log() { printf '\n== %s ==\n' "$*"; }
 
 ci_fail() {
-  printf 'FALHOU: %s\n' "$*" >&2
+  printf 'FAILED: %s\n' "$*" >&2
   exit 1
 }
 
-# Cache de compilacao (ccache) quando ci/run-local.sh monta um diretorio de cache. Sem ele
-# (GitHub Actions, `nightly`), todo build parte do zero. A chave do ccache e o conteudo
-# preprocessado + flags + compilador (CCACHE_COMPILERCHECK=content); a arvore entra sempre
-# em /tmp/work, entao os caminhos absolutos coincidem entre execucoes.
+# Compilation cache (ccache) when ci/run-local.sh mounts a cache directory. Without it
+# (GitHub Actions, `nightly`), every build starts clean. The ccache key covers preprocessed
+# source + flags + compiler content (CCACHE_COMPILERCHECK=content); the source tree always
+# unpacks to /tmp/work so absolute paths match across runs.
 if [[ -n "${CI_CACHE_DIR:-}" ]]; then
   export CCACHE_DIR="${CI_CACHE_DIR}/ccache"
   export CCACHE_BASEDIR=/tmp/work
@@ -37,10 +36,11 @@ if [[ -n "${CI_CACHE_DIR:-}" ]]; then
   mkdir -p "$CCACHE_DIR"
 fi
 
-# Tokens do jobserver (ver ci/jobserver.sh) para quem nao fala o protocolo sozinho, como o
-# ctest. Pega ate $1 tokens sem esperar e deixa em CI_TOKENS_TAKEN quantos pegou: 0 tokens
-# ainda permite rodar, porque o job ja tem o slot implicito que o escalonador pegou para
-# inicia-lo. Fora do escalonador (sem CI_JOBSERVER), nao ha orcamento a respeitar.
+# Jobserver tokens (see ci/jobserver.sh) for tools that do not speak the protocol natively,
+# such as ctest. Acquires up to $1 tokens without blocking and stores the count in
+# CI_TOKENS_TAKEN: 0 tokens still allows running because the job already holds the implicit
+# slot acquired by the scheduler to start it. Outside the scheduler (no CI_JOBSERVER),
+# there is no budget to enforce.
 ci_tokens_acquire() {
   local wanted="$1"
   CI_TOKENS_TAKEN=0
@@ -61,9 +61,9 @@ ci_tokens_release() {
   exec {CI_TOKEN_FD}>&-
 }
 
-# ctest com paralelismo dentro do orcamento: um teste por token, mais o slot implicito.
-# Os testes sao seguros em paralelo: cada caso cria diretorio proprio com nome aleatorio
-# (tests/support/temporary_directory.hpp) e nenhum usa porta fixa.
+# Run ctest in parallel within the budget: one test per token, plus the implicit slot.
+# Tests are safe to run in parallel: each case creates its own randomized temp directory
+# (tests/support/temporary_directory.hpp) and none binds a fixed port.
 ci_ctest() {
   local preset="$1"
   shift
@@ -76,11 +76,11 @@ ci_ctest() {
   return "$rc"
 }
 
-# Configure + build + teste de um preset, com relatorio JUnit. Equivale ao workflow preset
-# de mesmo nome; os passos ficam separados so para o ctest poder gravar o relatorio.
+# Configure + build + test a preset, producing a JUnit report. Equivalent to the matching
+# workflow preset; steps stay separate only so ctest can write the JUnit file.
 #
-# O build nao recebe -j: com MAKEFLAGS apontando o jobserver, o ninja 1.13 pega tokens dele, e
-# um -j explicito o faria ignorar o orcamento e usar todos os CPUs.
+# The build takes no -j: with MAKEFLAGS pointing at the jobserver, ninja 1.13 draws tokens
+# from it, and an explicit -j would make ninja ignore the budget and use all CPUs.
 ci_workflow() {
   local preset="$1"
   ci_log "preset ${preset}"

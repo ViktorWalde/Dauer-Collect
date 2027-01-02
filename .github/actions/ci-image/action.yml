@@ -1,7 +1,7 @@
-name: Imagem da CI
+name: CI Image
 description: >
-  Constroi ci/image com cache do GitHub Actions e a carrega como dauercollect-ci:actions.
-  Fica num lugar so para que todos os jobs usem exatamente a mesma receita.
+  Builds ci/image with GitHub Actions cache and loads it as dauercollect-ci:actions.
+  Kept in one place so every job uses the exact same recipe.
 
 runs:
   using: composite
@@ -13,6 +13,6 @@ runs:
         load: true
         push: false
         tags: dauercollect-ci:actions
-        # Cache separado por arquitetura: a camada arm64 nao serve ao runner x86_64.
+        # Separate cache per architecture: arm64 layers cannot be used by x86_64 runners.
         cache-from: type=gha,scope=ci-image-${{ runner.arch }}
         cache-to: type=gha,mode=max,scope=ci-image-${{ runner.arch }}

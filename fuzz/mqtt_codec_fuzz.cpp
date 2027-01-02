@@ -1,16 +1,16 @@
-// Alvo: codec MQTT 3.1.1 (`mqtt_codec.hpp`).
+// Target: MQTT 3.1.1 codec (`mqtt_codec.hpp`).
 //
-// Duas metades. Os decodificadores recebem bytes do broker, que e rede e portanto entrada
-// nao confiavel; os codificadores recebem dado do proprio coletor, e o risco ali e outro:
-// emitir um pacote cujos campos de tamanho mentem sobre o conteudo. O broker leria o resto
-// do fluxo deslocado, e o defeito apareceria como "broker derrubou a conexao" sem pista.
+// Two halves. Decoders consume broker bytes arriving over the network, which are untrusted
+// input; encoders consume data from our own collector, where the hazard is emitting a packet
+// whose length fields disagree with its contents. The broker would parse the remainder of
+// the stream out of alignment, surfacing only as an unexplained disconnect.
 //
-// Propriedades:
-//   1. decodificadores nunca leem fora da entrada e so aceitam o formato exato;
-//   2. comprimento restante: decode(encode(n)) == n em todo o intervalo do protocolo, e
-//      valor acima do teto e recusado em vez de codificado errado;
-//   3. PUBLISH e CONNECT codificados sao autoconsistentes: cada prefixo de tamanho bate
-//      com o que vem depois, ou o codificador recusa com `std::length_error`.
+// Properties:
+//   1. decoders never read out of bounds and only accept the exact specification shape;
+//   2. remaining length: decode(encode(n)) == n across the protocol range, and values above
+//      the maximum are rejected rather than misencoded;
+//   3. encoded PUBLISH and CONNECT packets are self-consistent: every length prefix matches
+//      its body, or encoding throws `std::length_error`.
 
 #include "dauercollect/uplink/mqtt_codec.hpp"
 #include "support/fuzz_input.hpp"
@@ -32,16 +32,16 @@ namespace {
 
 constexpr std::size_t max_remaining_length = 268'435'455; // 0xFF,0xFF,0xFF,0x7F
 constexpr std::size_t max_string_length = 0xFFFF;
-/// Teto dos textos gerados: passa um pouco do limite de 16 bits para exercitar a recusa.
+/// Ceiling for generated strings: slightly past the 16-bit limit to exercise rejection.
 constexpr std::size_t generated_string_ceiling = max_string_length + 4096;
 
-/// Leitor sequencial de um pacote ja codificado, para conferir campo a campo.
+/// Sequential reader over an already-encoded packet to verify every field in order.
 class PacketWalker final {
 public:
   explicit PacketWalker(std::span<const std::uint8_t> packet) noexcept : packet_{packet} {}
 
   [[nodiscard]] auto byte() -> std::uint8_t {
-    require(position_ < packet_.size(), "pacote terminou antes do campo esperado");
+    require(position_ < packet_.size(), "packet ended before expected field");
     return packet_[position_++];
   }
 
@@ -52,21 +52,20 @@ public:
 
   [[nodiscard]] auto string() -> std::string {
     const auto length = u16();
-    require(packet_.size() - position_ >= length, "prefixo de tamanho maior que o pacote");
+    require(packet_.size() - position_ >= length, "string length prefix exceeds packet bounds");
     auto text = FuzzInput::as_string(packet_.subspan(position_, length));
     position_ += length;
     return text;
   }
 
-  /// Cabecalho fixo; devolve o tipo e confere que o comprimento restante e o real.
+  /// Checks fixed header byte and verifies remaining length equals the actual body size.
   auto header(std::uint8_t expected_first_byte) -> void {
-    require(byte() == expected_first_byte, "primeiro byte do cabecalho fixo");
+    require(byte() == expected_first_byte, "first byte of fixed header");
     const auto decoded = mqtt::decode_remaining_length(packet_.subspan(position_));
-    const auto& remaining =
-        require_value(decoded, "comprimento restante precisa ser decodificavel");
+    const auto& remaining = require_value(decoded, "remaining length must be decodable");
     position_ += remaining.byte_count;
     require(remaining.value == packet_.size() - position_,
-            "comprimento restante precisa ser exatamente o tamanho do corpo");
+            "remaining length must equal exact body size");
   }
 
   [[nodiscard]] auto rest() const -> std::string {
@@ -80,35 +79,35 @@ private:
   std::size_t position_{0};
 };
 
-/// Texto de tamanho escolhido pela entrada, de 0 ate um pouco alem do limite do protocolo.
+/// Input-sized string from 0 up to slightly beyond the protocol's 16-bit string limit.
 [[nodiscard]] auto take_sized_string(FuzzInput& input) -> std::string {
   const auto length = input.take_integral<std::uint32_t>() % (generated_string_ceiling + 1);
   const auto fill = static_cast<char>(input.take_integral<std::uint8_t>());
-  // Sem chaves: `std::string{length, fill}` escolheria o construtor de initializer_list e
-  // daria uma string de dois caracteres.
+  // Parentheses rather than braces: `std::string{length, fill}` would pick the
+  // initializer_list constructor and build a two-character string.
   std::string text(length, fill);
   return text;
 }
 
 auto check_decoders(std::span<const std::uint8_t> bytes) -> void {
   if (const auto code = mqtt::decode_connack(bytes); code.has_value()) {
-    require(bytes.size() == 4 && (bytes[0] >> 4U) == 2U && bytes[1] == 2U,
-            "CONNACK aceito tem a forma exata");
+    require(bytes.size() == 4 && bytes[0] == 0x20U && bytes[1] == 2U && bytes[2] == 0U,
+            "accepted CONNACK has exact shape");
   }
 
   if (const auto identifier = mqtt::decode_puback(bytes); identifier.has_value()) {
-    require(bytes.size() == 4 && (bytes[0] >> 4U) == 4U && bytes[1] == 2U,
-            "PUBACK aceito tem a forma exata");
+    require(bytes.size() == 4 && bytes[0] == 0x40U && bytes[1] == 2U,
+            "accepted PUBACK has exact shape");
   }
 
   if (mqtt::is_pingresp(bytes)) {
-    require(bytes.size() == 2 && (bytes[0] >> 4U) == 13U && bytes[1] == 0U,
-            "PINGRESP aceito tem a forma exata");
+    require(bytes.size() == 2 && bytes[0] == 0xD0U && bytes[1] == 0U,
+            "accepted PINGRESP has exact shape");
   }
 
   if (const auto length = mqtt::decode_remaining_length(bytes); length.has_value()) {
-    require(length->byte_count >= 1 && length->byte_count <= 4, "varint tem de 1 a 4 bytes");
-    require(length->value <= max_remaining_length, "varint decodificado nao passa do teto");
+    require(length->byte_count >= 1 && length->byte_count <= 4, "varint uses 1 to 4 bytes");
+    require(length->value <= max_remaining_length, "decoded varint does not exceed ceiling");
   }
 }
 
@@ -122,14 +121,14 @@ auto check_remaining_length(std::size_t value) -> void {
       refused = true;
     }
 
-    require(refused, "comprimento acima do teto do protocolo precisa ser recusado");
+    require(refused, "length above protocol ceiling must be rejected");
     return;
   }
 
   const auto encoded = mqtt::encode_remaining_length(value);
   const auto decoded = mqtt::decode_remaining_length(encoded);
   require(decoded.has_value() && decoded->value == value && decoded->byte_count == encoded.size(),
-          "decode(encode(n)) == n no intervalo do protocolo");
+          "decode(encode(n)) == n across protocol range");
 }
 
 auto check_publish(const std::string& topic, const std::string& payload, std::uint16_t identifier)
@@ -138,19 +137,24 @@ auto check_publish(const std::string& topic, const std::string& payload, std::ui
 
   try {
     packet = mqtt::encode_publish(topic, payload, identifier);
+  } catch (const std::invalid_argument&) {
+    require(topic.empty() || identifier == 0U,
+            "PUBLISH may only throw invalid_argument for empty topic or zero packet id");
+    return;
   } catch (const std::length_error&) {
     require(topic.size() > max_string_length,
-            "PUBLISH so pode ser recusado por topico longo demais");
+            "PUBLISH may only throw length_error for overlong topic");
     return;
   }
 
-  require(topic.size() <= max_string_length, "topico acima de 65535 bytes nao pode ser codificado");
+  require(!topic.empty() && identifier != 0U && topic.size() <= max_string_length,
+          "accepted PUBLISH must satisfy protocol limits and invariants");
 
   PacketWalker walker{*packet};
-  walker.header(0x32U); // PUBLISH, QoS 1, sem DUP, sem RETAIN
-  require(walker.string() == topic, "topico codificado e o topico pedido");
-  require(walker.u16() == identifier, "identificador do pacote preservado");
-  require(walker.rest() == payload, "payload preservado byte a byte");
+  walker.header(0x32U); // PUBLISH, QoS 1, no DUP, no RETAIN
+  require(walker.string() == topic, "encoded topic matches requested topic");
+  require(walker.u16() == identifier, "packet identifier preserved");
+  require(walker.rest() == payload, "payload preserved byte-for-byte");
 }
 
 auto check_connect(const mqtt::ConnectOptions& options) -> void {
@@ -162,50 +166,50 @@ auto check_connect(const mqtt::ConnectOptions& options) -> void {
   try {
     packet = mqtt::encode_connect(options);
   } catch (const std::length_error&) {
-    require(too_long, "CONNECT so pode ser recusado por campo longo demais");
+    require(too_long, "CONNECT may only throw length_error for overlong field");
     return;
   }
 
-  // Senha longa demais sem usuario nao chega ao pacote (o codificador a omite), entao nao
-  // ha o que recusar nesse caso.
+  // An overlong password without username is never serialized (omitted by encoder), so there
+  // is nothing to reject in that case.
   const bool password_sent = !options.username.empty() && !options.password.empty();
   require(options.client_id.size() <= max_string_length &&
               options.username.size() <= max_string_length &&
               (!password_sent || options.password.size() <= max_string_length),
-          "campo acima de 65535 bytes nao pode ser codificado");
+          "field over 65535 bytes must never be encoded");
 
   PacketWalker walker{*packet};
   walker.header(0x10U);
-  require(walker.string() == "MQTT", "nome do protocolo");
-  require(walker.byte() == 4U, "nivel 4 == MQTT 3.1.1");
+  require(walker.string() == "MQTT", "protocol name");
+  require(walker.byte() == 4U, "level 4 == MQTT 3.1.1");
 
   const auto flags = walker.byte();
-  require((flags & 0x01U) == 0U, "bit reservado das flags precisa ser zero");
-  require(((flags & 0x02U) != 0U) == options.clean_session, "clean session preservado");
-  require(walker.u16() == options.keep_alive_seconds, "keep-alive preservado");
-  require(walker.string() == options.client_id, "client id preservado");
+  require((flags & 0x01U) == 0U, "reserved connect flag bit must be zero");
+  require(((flags & 0x02U) != 0U) == options.clean_session, "clean session preserved");
+  require(walker.u16() == options.keep_alive_seconds, "keep-alive preserved");
+  require(walker.string() == options.client_id, "client id preserved");
 
   if ((flags & 0x80U) != 0U) {
-    require(walker.string() == options.username, "usuario preservado");
+    require(walker.string() == options.username, "username preserved");
   }
 
   if ((flags & 0x40U) != 0U) {
-    require((flags & 0x80U) != 0U, "senha so vai junto com usuario");
-    require(walker.string() == options.password, "senha preservada");
+    require((flags & 0x80U) != 0U, "password requires username");
+    require(walker.string() == options.password, "password preserved");
   }
 
-  require(walker.at_end(), "nada sobra depois do ultimo campo do CONNECT");
+  require(walker.at_end(), "no trailing bytes after final CONNECT field");
 }
 
 } // namespace
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   const std::span bytes{data, size};
   check_decoders(bytes);
 
   FuzzInput input{bytes};
-  // Metade das vezes perto do teto, para o fuzzer nao precisar adivinhar o limite.
+  // Half the time focus near the ceiling so the fuzzer does not have to guess the boundary.
   const auto raw_length = input.take_integral<std::uint32_t>();
   const auto length = input.take_bool() ? max_remaining_length - 2 + (raw_length % 5) : raw_length;
   check_remaining_length(length);

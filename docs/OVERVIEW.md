@@ -1,69 +1,72 @@
-# Visao Tecnica Geral
+# Technical Overview
 
-Explicacao tecnica do DauerCollect para quem quer entender o projeto por dentro:
-desenvolvedor novo no codigo, revisor ou avaliador. Foca em stack, estrutura, modelo de
-dominio, contratos e decisoes. Para o fluxo e as camadas em detalhe, ver
-[ARCHITECTURE.md](ARCHITECTURE.md); para percorrer o projeto de forma linear -- qual
-arquivo age em cada passo, qual variavel carrega o dado e quem chama quem -- ver
-[MAPA.md](MAPA.md).
+Technical explanation of DauerCollect for readers who want to understand the project from
+the inside: a new contributor, a reviewer, or an evaluator. It focuses on the stack,
+structure, domain model, contracts, and design decisions. For data flow, specialist
+decomposition, and layers in detail, see [ARCHITECTURE.md](ARCHITECTURE.md); to walk
+through the project linearly -- which file acts at each step, which variable carries the
+data, and who calls whom -- see [MAP.md](MAP.md). For the engineering specification suite
+(diagnostics, requirements, failure model, CI/CD, and responsibilities), see
+[engineering/README.md](engineering/README.md).
 
-## O que e
+## What It Is
 
-DauerCollect e um coletor de telemetria headless para maquinas e equipamentos agricolas,
-em C++ sobre Linux. Le CAN/J1939, guarda localmente o que ainda nao foi enviado e publica
-por MQTT quando a rede permite. Em campo, queda de internet, broker fora do ar e reinicio
-de processo sao a regra, nao a excecao; por isso a fila duravel e a peca central.
+DauerCollect is a headless telemetry collector for agricultural machinery and equipment,
+written in C++ for Linux. It reads CAN/J1939 frames, persists unsent readings locally, and
+publishes them over MQTT when connectivity allows. In the field, internet outages,
+unreachable brokers, and process restarts are the rule rather than the exception; that is
+why the durable queue is the centerpiece.
 
-O nucleo (dominio e aplicacao) nao conhece hardware, disco, rede nem sistema operacional.
-Essas partes instaveis entram por portas (interfaces) e adaptadores.
+The core (domain and application) has no knowledge of hardware, disk, network, or the
+operating system. Those unstable boundaries enter through ports (interfaces) and adapters.
 
-## Stack e ferramentas
+## Stack and Tooling
 
-| Ferramenta | Papel |
+| Tool | Role |
 |---|---|
-| C++23 | linguagem; tipos fortes, `std::chrono`, `std::format`, `std::optional` |
-| CMake + Ninja | build e presets (`debug`, `debug-clang`, `debug-asan`, `debug-tidy`, `release`) |
-| CTest | execucao de testes por terminal |
-| clang-format | formatacao unica (estilo LLVM adaptado, coluna 100); versao fixada |
-| clang-tidy | analise estatica ampla, com aviso tratado como erro; versao fixada |
-| clangd | analise ao vivo no editor; include-cleaner estrito (IWYU) |
-| sanitizers | preset `debug-asan` para erros de memoria/UB em runtime |
-| GitHub Actions | mesma rotina em gcc e clang, mais sanitizers, portoes estaticos e broker real |
-| systemd | servico com reinicio automatico, `StateDirectory` e endurecimento |
+| C++23 | language; strong types, `std::chrono`, `std::format`, `std::optional` |
+| CMake + Ninja | build system and presets (`debug`, `debug-clang`, `debug-asan`, `debug-tidy`, `release`) |
+| CTest | command-line test runner |
+| clang-format | single formatting style (adapted LLVM, 100 columns); pinned version |
+| clang-tidy | broad static analysis with warnings treated as errors; pinned version |
+| clangd | live editor analysis; strict include-cleaner (IWYU) |
+| sanitizers | `debug-asan` preset for runtime memory and undefined-behavior checks |
+| GitHub Actions | identical pipeline on gcc and clang, plus sanitizers, static gates, real broker, and CD |
+| systemd | service management with automatic restart, `StateDirectory`, and hardening |
 
-Filosofia de build: warning e erro (`-Werror`) e a analise e rigida por padrao. O objetivo
-e que "compila" signifique "sem divida de qualidade". A fonte da verdade e o terminal, nao
-uma IDE especifica.
+Build philosophy: warnings are errors (`-Werror`) and analysis is strict by default. The
+goal is that "it compiles" means "no hidden quality debt". The terminal is the source of
+truth, not any specific IDE.
 
-## Mapa do repositorio
+## Repository Map
 
 ```text
-apps/                          composicao da aplicacao (executavel)
-include/dauercollect/          headers publicos, por camada
-  acquisition/                   porta ReadingSource, J1939, fontes CAN e simulada
-  app/                           Collector (caso de uso) e Config
+apps/                          application composition root (executable)
+include/dauercollect/          public headers, by layer
+  acquisition/                   ReadingSource port, J1939, CAN and simulated sources
+  app/                           Collector (use case) and Config
   domain/                        Equipment, Spn, Reading, Timestamp, SequenceGenerator
-  platform/                      log, sinais, CRC32, leitura de numero, erro POSIX
-  queue/                         porta ReadingQueue, fila em memoria e journal
-  serialization/                 JSON do payload e do registro de fila
-  uplink/                        porta ReadingPublisher, codec MQTT e publicador
-src/                           implementacao, espelhando include/
-tests/                         uma suite por camada, via CTest
-  support/                       harness proprio, fixtures e diretorio temporario
-scripts/                       demonstracao com vcan, verificacao ponta a ponta
-packaging/                     unidade systemd
-docs/                          documentacao publica (esta pasta)
-.github/workflows/             CI
+  platform/                      logging, signals, CRC32, number scanning, POSIX error helpers
+  queue/                         ReadingQueue port, in-memory queue, and journal queue
+  serialization/                 MQTT payload and journal-record JSON
+  uplink/                        ReadingPublisher port, MQTT codec, and publisher
+src/                           implementation mirroring include/ (plus private specialists)
+tests/                         one suite per layer, run via CTest
+  support/                       custom test harness, fixtures, and temporary directory helper
+scripts/                       vcan demo and end-to-end verification
+packaging/                     systemd unit, atomic install scripts, and Debian maintainer scripts
+docs/                          public documentation (this folder) and engineering/
+.github/workflows/             CI, Nightly, Security, and Release (CD)
 CMakeLists.txt, CMakePresets.json
 .clang-format, .clang-tidy, .clangd, .editorconfig
 ```
 
-Convencao: o caminho do arquivo espelha o namespace. `include/dauercollect/uplink/x.hpp`
-declara algo em `dauercollect::uplink`.
+Convention: file paths mirror namespaces. `include/dauercollect/uplink/x.hpp` declares
+symbols in `dauercollect::uplink`.
 
-## Modelo de dominio
+## Domain Model
 
-Tipos pequenos e explicitos, todos imutaveis ou de identidade forte:
+Small, explicit types, all immutable or strongly typed:
 
 ```mermaid
 classDiagram
@@ -89,42 +92,44 @@ classDiagram
       +sequence() uint64
       +mqtt_topic() string
     }
-    Reading o-- Equipment : contem
-    Reading o-- Spn : contem
+    Reading o-- Equipment : contains
+    Reading o-- Spn : contains
 ```
 
-- `Equipment`: identidade (frota + equipamento). Valida na construcao com lista branca de
-  caracteres (`[A-Za-z0-9._-]`). Dado invalido lanca `std::invalid_argument`. A lista
-  branca, e nao uma lista de proibidos, porque `/` quebra o topico, `+` e `#` sao curingas
-  de assinatura MQTT, e aspas ou byte de controle exigiriam escape no JSON -- tres
-  problemas resolvidos por uma unica regra na fronteira.
-- `Spn`: identidade forte de um parametro J1939 (Suspect Parameter Number). Impede trocar um
-  SPN por um inteiro qualquer.
-- `Reading`: leitura imutavel (equipamento, SPN, valor bruto, timestamp de aquisicao,
-  sequencia). O valor bruto nao recebe escala; o timestamp nao e recalculado.
-- `Timestamp`: apelido de dominio para o instante de aquisicao, com `format_iso8601_utc` e
-  `parse_iso8601_utc`. A ida e volta existe para a fila duravel: reiniciar o processo
-  significa reconstruir leituras a partir do disco, e um timestamp que nao volta identico
-  faria a releitura mentir sobre quando a maquina mediu.
-- `SequenceGenerator`: numeracao monotonica por equipamento, com `observe()` para elevar a
-  marca d'agua a partir do que a fila recuperou.
+- `Equipment`: identity (fleet + equipment). Validated on construction against an allowlist
+  (`[A-Za-z0-9._-]`). Invalid input throws `std::invalid_argument`. An allowlist is used
+  rather than a denylist because `/` breaks the MQTT topic hierarchy, `+` and `#` are MQTT
+  subscription wildcards, and quotes or control bytes would require escaping in JSON --
+  three problems solved by a single rule at the domain boundary.
+- `Spn`: strong identity for a J1939 Suspect Parameter Number. Prevents passing an
+  arbitrary integer where an SPN is expected.
+- `Reading`: immutable reading (equipment, SPN, raw value, acquisition timestamp
+  normalized to milliseconds, sequence number). Raw values are never scaled; timestamps
+  are never recomputed.
+- `Timestamp`: domain alias for acquisition time, paired with `format_iso8601_utc` and
+  `parse_iso8601_utc`. Exact round-tripping exists for the durable queue: restarting the
+  process means reconstructing readings from disk, and a timestamp that did not round-trip
+  identically would make replayed readings lie about when the machine took the measurement.
+- `SequenceGenerator`: monotonic per-equipment sequence counter with `observe()` to raise
+  the watermark from whatever the queue recovered, throwing `std::overflow_error` at
+  `UINT64_MAX` instead of wrapping to zero.
 
-## Portas e adaptadores
+## Ports and Adapters
 
-O nucleo depende de tres interfaces (portas); implementacoes concretas (adaptadores) ficam
-na borda. Dependencias apontam para dentro (Inversao de Dependencia).
+The core depends on three interfaces (ports); concrete implementations (adapters) live at
+the edges. Dependencies point inward (Dependency Inversion).
 
 ```mermaid
 flowchart LR
     CAN[SocketCAN / J1939]
-    Sim[Fonte simulada]
-    Store[(Fila duravel)]
+    Sim[Simulated source]
+    Store[(Durable queue)]
     Broker[MQTT broker]
 
-    Src["ReadingSource (porta)"]
-    App[Aplicacao]
-    Q["ReadingQueue (porta)"]
-    Pub["ReadingPublisher (porta)"]
+    Src["ReadingSource (port)"]
+    App[Application]
+    Q["ReadingQueue (port)"]
+    Pub["ReadingPublisher (port)"]
 
     CAN --> Src
     Sim --> Src
@@ -135,119 +140,126 @@ flowchart LR
     Pub --> Broker
 ```
 
-- `ReadingSource`: entrega a proxima leitura, se houver (`std::optional<Reading>`).
-  Implementada por `SocketCanReadingSource` (socket CAN cru, nao bloqueante) e
-  `SimulatedReadingSource` (quadros fixos, deterministica).
-- `ReadingQueue`: guarda pendentes; separa `peek` (ver) de `ack` (remover). E a fonte de
-  verdade do que falta publicar. Implementada por `InMemoryReadingQueue` e
-  `JournalReadingQueue`.
-- `ReadingPublisher`: tenta publicar e diz se conseguiu (`bool`). Broker offline vira
-  falha, nunca queda de processo. Implementada por `MqttReadingPublisher`.
+- `ReadingSource`: returns the next reading, if any (`std::optional<Reading>`), and
+  reports whether buffered or socket data is still pending (`has_pending_data()`).
+  Implemented by `SocketCanReadingSource` (non-blocking raw CAN socket) and
+  `SimulatedReadingSource` (fixed frames, deterministic).
+- `ReadingQueue`: holds pending readings; separates `peek` (inspect) from `ack` (remove).
+  It is the source of truth for what remains to be published. Implemented by
+  `InMemoryReadingQueue` and `JournalReadingQueue`.
+- `ReadingPublisher`: attempts to publish and reports success (`bool`). An offline broker
+  is a failure return, never a process crash. Implemented by `MqttReadingPublisher`.
 
-As portas sao classes base polimorficas com copia/move deletadas (evita slicing) e
-destrutor virtual.
+Ports are polymorphic base classes with deleted copy/move operations (preventing slicing)
+and virtual destructors.
 
-## Fluxo resumido
+## Flow Summary
 
-Fonte -> Aplicacao -> grava na fila -> le pendente -> publica -> so entao `ack` na fila. O
-`ack` depois da confirmacao e o que garante que nada aceito se perca. Detalhe e diagrama de
-sequencia em [ARCHITECTURE.md](ARCHITECTURE.md).
+Source -> Application -> persist to queue -> peek pending -> publish -> only then `ack`
+the queue. Acknowledging only after broker confirmation is what guarantees no accepted
+reading is lost. Details and sequence diagram are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Contrato MQTT: topico `dauer/{fleet}/{equipment}`, QoS 1, payload JSON com `spn`,
-`raw_value`, `timestamp` (ISO 8601 UTC, milissegundos) e `sequence`.
+MQTT contract: topic `dauer/{fleet}/{equipment}`, QoS 1, JSON payload containing `spn`,
+`raw_value`, `timestamp` (ISO 8601 UTC, milliseconds), and `sequence`.
 
-## Duas dependencias que este projeto escolheu nao ter
+## Two Dependencies This Project Chose Not to Take
 
-**Stack `can-j1939` do kernel.** Resolveria transporte multi-quadro e enderecamento, que
-um coletor de PGN de difusao de 8 bytes nao usa. Em troca, esconderia a conversao do
-identificador de 29 bits em PGN e a extracao dos SPN -- justamente o que ha de
-demonstravel aqui. `acquisition/j1939.hpp` faz isso em codigo puro, sem socket, e por isso
-a decodificacao inteira e testavel sem interface de rede e sem privilegio.
+**The kernel `can-j1939` stack.** It would provide multi-frame transport and address
+claiming, which a collector of 8-byte broadcast PGNs does not use. In exchange, it would
+hide converting a 29-bit identifier into a PGN and extracting SPNs -- the exact parts
+worth demonstrating here. `acquisition/j1939.hpp` performs this in pure code with no
+sockets, making the entire decoder testable without network interfaces or privileges.
 
-**Biblioteca de MQTT.** Um coletor so publica: nao assina topico, nao recebe mensagem.
-Isso reduz o protocolo necessario a CONNECT, PUBLISH, PUBACK, PINGREQ/PINGRESP e
-DISCONNECT. `uplink/mqtt_codec.hpp` monta e le esses pacotes byte a byte, sem socket, e
-`MqttReadingPublisher` cuida so do transporte -- incluindo o keep-alive, que o laco
-principal aciona nos ciclos ociosos para que o silencio do barramento nao vire conexao
-derrubada pelo broker. O risco dessa escolha -- interpretar a
-especificacao errado e ter testes que concordam com o proprio erro -- e coberto por um job
-de CI que publica contra um Mosquitto de verdade.
+**A third-party MQTT library.** A collector only publishes: it does not subscribe to
+topics or receive application messages. That reduces the required protocol to CONNECT,
+PUBLISH, PUBACK, PINGREQ/PINGRESP, and DISCONNECT. `uplink/mqtt_codec.hpp` encodes and
+decodes those packets byte by byte without sockets, while `MqttReadingPublisher`
+orchestrates the TCP transport, jittered reconnect backoff, and keep-alive -- invoked by
+the main loop on idle cycles so a quiet CAN bus does not cause the broker to drop the
+connection. The risk of this choice -- misreading the specification and writing tests
+that agree with the same mistake -- is covered by a CI job that publishes against a real
+Mosquitto broker.
 
-O build continua sem nenhuma dependencia externa: `cmake --workflow --preset debug` numa
-maquina limpa com compilador e Ninja compila, testa e roda tudo.
+The build remains dependency-free: `cmake --workflow --preset debug` on a clean machine
+with a C++23 compiler and Ninja configures, builds, tests, and runs everything.
 
-## Build, testes e qualidade
+## Build, Tests, and Quality
 
 ```bash
-# configure + build + testes
+# configure + build + tests
 cmake --workflow --preset debug
 ./build/debug/dauercollect_app
 
-# com sanitizers
+# with sanitizers
 cmake --workflow --preset debug-asan
 
-# tudo, incluindo os portoes estaticos
+# everything, including static gates
 cmake --workflow --preset gates
 ```
 
-Considera-se "pronto" quando build (`-Werror`), testes, `check-format` e `tidy` passam, e o
-editor (clangd) nao acusa include faltando/sobrando. Testes sao deterministicos: usam
-timestamps fixos, nunca `now()`, e nao dependem de hardware real.
+A change is considered ready when the build (`-Werror`), tests, `check-format`, and `tidy`
+all pass, and the editor (`clangd`) reports no missing or unused includes. Tests are
+deterministic: they use fixed timestamps, never `now()`, and do not depend on real
+hardware.
 
-As suites sao separadas por camada (`domain`, `serialization`, `queue`, `acquisition`,
-`uplink`, `app`), uma por executavel: a falha aponta a camada antes de alguem abrir a
-saida, e `ctest -L` roda so o que interessa durante o desenvolvimento. Fora delas ha um
-teste com rotulo proprio, `crash_safety_tests`, que cria um processo, mata com `SIGKILL`
-no meio da gravacao em quatro pontos diferentes e verifica que toda leitura ja confirmada
-volta do disco, na ordem e com o mesmo conteudo. Ele prova a durabilidade contra queda do
-processo; o `fsync` estende a garantia para queda de energia, que nenhum teste em software
-consegue simular.
+Test suites are separated by layer (`domain`, `serialization`, `queue`, `acquisition`,
+`uplink`, `app`), one executable per suite: a failure identifies the layer before anyone
+opens the log, and `ctest -L` runs only the relevant slice during development. Alongside
+them is a dedicated integration test, `crash_safety_tests`, which spawns a process, kills
+it with `SIGKILL` mid-write at four different points, and verifies that every confirmed
+reading comes back from disk in order with identical content. That proves durability
+against process crashes; `fsync` extends the guarantee to power loss, which no software
+test can simulate.
 
-Tres decisoes fazem esses portoes reprovarem de verdade, em vez de so parecerem rigorosos:
+Three decisions make these gates actually reject bad code instead of merely looking
+strict:
 
-- `clang-tidy` roda com `WarningsAsErrors: '*'`, e o `HeaderFilterRegex` casa caminho
-  absoluto — com a regex ancorada em `^include/`, todo aviso dentro dos headers era
-  descartado em silencio;
-- o preset com sanitizers usa `-fno-sanitize-recover=all`, porque por padrao o UBSan
-  imprime o diagnostico e deixa o processo terminar com codigo 0, e o CTest reportaria
-  PASS mesmo tendo detectado comportamento indefinido;
-- `clang-format` e `clang-tidy` tem versao fixa na CI, senao o mesmo arquivo passa numa
-  maquina e reprova em outra.
+- `clang-tidy` runs with `WarningsAsErrors: '*'`, and `HeaderFilterRegex` matches absolute
+  paths -- with a regex anchored at `^include/`, every warning inside headers would be
+  silently dropped;
+- the sanitizer preset passes `-fno-sanitize-recover=all`, because by default UBSan prints
+  a diagnostic and still lets the process exit with code 0, causing CTest to report PASS
+  even after detecting undefined behavior;
+- `clang-format` and `clang-tidy` are version-pinned in CI, otherwise the same file passes
+  on one machine and fails on another.
 
-O harness de teste (`tests/support/test_harness.hpp`) e proprio e cabe em uma tela. Ele
-roda todos os casos mesmo depois de uma falha, reporta cada violacao com arquivo e linha
-(`std::source_location`), transforma excecao vazada em falha do caso e devolve o codigo de
-saida pelo `return` do `main` — nunca por `std::exit`, para que destrutores rodem e o
-preset com sanitizers analise um encerramento normal.
+The test harness (`tests/support/test_harness.hpp`) is custom and fits on a single screen.
+It runs every test case even after a failure, reports each failed assertion with file and
+line (`std::source_location`), turns uncaught exceptions into test failures, and returns
+the exit status from `main` -- never calling `std::exit`, so destructors run and the
+sanitizer preset inspects a clean shutdown.
 
-## Convencoes de codigo
+## Coding Conventions
 
-- `#pragma once` em todo header; header deve compilar sozinho (auto-contido).
-- Include-what-you-use: inclua direto o header de cada simbolo que usa, sem depender de
-  include transitivo.
-- Trailing return type (`auto f() -> T`) como estilo padrao.
-- Nomes: `snake_case` para variaveis/funcoes/arquivos; `PascalCase` para tipos; sufixo `_`
-  em membros privados; booleanos como pergunta (`is_empty`, `publish_succeeded`).
-- Sem `using namespace` em header; sem Linux/MQTT/disco/JSON em `domain`.
+- `#pragma once` in every header; every header must be self-contained.
+- Include-what-you-use: include the header for every symbol used directly, never relying
+  on transitive includes.
+- Trailing return type (`auto f() -> T`) as the standard style.
+- Naming: `snake_case` for variables/functions/files; `PascalCase` for types; trailing `_`
+  on private data members; boolean names phrased as questions (`is_empty`,
+  `publish_succeeded`).
+- No `using namespace` in headers; no Linux/MQTT/disk/JSON dependencies in `domain`.
 
-## Decisoes de design
+## Design Decisions
 
-- Tipos fortes em vez de primitivos crus: o compilador vira parte da validacao.
-- Valor coletado permanece bruto: escala/unidade sao responsabilidade do consumidor.
-- Timestamp e o instante da aquisicao, nao o da publicacao.
-- Entrega ao-menos-uma-vez com dedup por sequencia: duplicata e aceitavel; perda nao.
-- Portas so nas fronteiras instaveis reais (hardware, disco, rede); sem abstracao por
-  ritual.
+- Strong types instead of raw primitives: the compiler becomes part of validation.
+- Collected values stay raw: scaling and units are the consumer's responsibility.
+- Timestamps represent acquisition time, not publication time.
+- At-least-once delivery with sequence-based deduplication: duplicates are acceptable;
+  data loss is not.
+- Ports only at genuinely unstable boundaries (hardware, disk, network); no ceremonial
+  abstractions.
 
-## Estado e proximos passos
+## Status and Next Steps
 
-**V1.0 (MVP) fechada.** O caminho completo funciona: SocketCAN/J1939 -> fila duravel ->
-MQTT QoS 1 com keep-alive, com log para journald, tratamento de sinais e unidade systemd.
-O registro do que foi de fato exercitado, e por qual meio, esta em
-[MAPA.md](MAPA.md#12-o-que-foi-exercitado-nesta-versao). A CI cobre gcc,
-clang, sanitizers, os dois portoes estaticos, o teste de queda com `SIGKILL` e a publicacao
-contra um broker real.
+**V1.0 (MVP) is complete.** The full path works: SocketCAN/J1939 -> durable queue -> MQTT
+QoS 1 with keep-alive, journald logging, signal handling, systemd unit, and reproducible
+CD packaging. The record of what was actually exercised, and how, is in
+[MAP.md](MAP.md#12-what-was-exercised-in-this-version). CI covers gcc, clang, sanitizers,
+hardened builds, Valgrind, coverage, both static gates, the `SIGKILL` crash-safety test,
+and publishing against a real broker.
 
-A seguir, em ordem de valor: consumidor MQTT em Go (exercita o contrato do outro lado);
-varios equipamentos por processo, com uma fila por identidade; metricas e observabilidade;
-DauerSim como fonte de quadros mais realista.
+Next, in order of value: a bounded-journal policy backed by field measurements; a Go MQTT
+consumer (exercising the contract from the other side); multiple equipments per process
+with one queue per identity; metrics and observability; and DauerSim as a richer frame
+source.

@@ -16,7 +16,7 @@
     },
     {
       "name": "debug",
-      "displayName": "Debug rigoroso",
+      "displayName": "Strict Debug",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
@@ -25,7 +25,7 @@
     },
     {
       "name": "debug-clang",
-      "displayName": "Debug rigoroso com clang",
+      "displayName": "Strict Debug with Clang",
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/debug-clang",
       "cacheVariables": {
@@ -34,7 +34,7 @@
     },
     {
       "name": "debug-asan",
-      "displayName": "Debug com sanitizers",
+      "displayName": "Debug with sanitizers",
       "inherits": "debug-clang",
       "binaryDir": "${sourceDir}/build/debug-asan",
       "cacheVariables": {
@@ -43,7 +43,7 @@
     },
     {
       "name": "fuzz",
-      "displayName": "Alvos de fuzz com libFuzzer + ASan + UBSan",
+      "displayName": "Fuzz targets with libFuzzer + ASan + UBSan",
       "inherits": "debug-clang",
       "binaryDir": "${sourceDir}/build/fuzz",
       "cacheVariables": {
@@ -54,7 +54,7 @@
     },
     {
       "name": "debug-tidy",
-      "displayName": "Debug com clang-tidy",
+      "displayName": "Debug with clang-tidy",
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/debug-tidy",
       "cacheVariables": {
@@ -63,7 +63,7 @@
     },
     {
       "name": "debug-hardened",
-      "displayName": "Debug com libstdc++ em modo depuracao, FORTIFY e pilha endurecida",
+      "displayName": "Debug with libstdc++ debug mode, FORTIFY, and stack hardening",
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/debug-hardened",
       "cacheVariables": {
@@ -72,7 +72,7 @@
     },
     {
       "name": "debug-valgrind",
-      "displayName": "Debug com cada teste sob Valgrind memcheck",
+      "displayName": "Debug with every test under Valgrind memcheck",
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/debug-valgrind",
       "cacheVariables": {
@@ -81,7 +81,7 @@
     },
     {
       "name": "coverage",
-      "displayName": "Cobertura por fonte (clang + llvm-cov)",
+      "displayName": "Source-based coverage (Clang + llvm-cov)",
       "inherits": "debug-clang",
       "binaryDir": "${sourceDir}/build/coverage",
       "cacheVariables": {
@@ -90,7 +90,7 @@
     },
     {
       "name": "release",
-      "displayName": "Release rigoroso",
+      "displayName": "Strict Release",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
@@ -105,7 +105,7 @@
     },
     {
       "name": "debug-gates",
-      "displayName": "Portoes estaticos (check-format + tidy)",
+      "displayName": "Static gates (check-format + tidy)",
       "configurePreset": "debug",
       "targets": ["gates"]
     },
@@ -143,7 +143,7 @@
     },
     {
       "name": "debug-cppcheck",
-      "displayName": "Analise estatica com cppcheck",
+      "displayName": "Static analysis with cppcheck",
       "configurePreset": "debug",
       "targets": ["cppcheck"]
     }
@@ -222,7 +222,7 @@
   "workflowPresets": [
     {
       "name": "debug",
-      "displayName": "Configure, build e teste no preset debug",
+      "displayName": "Configure, build, and test with the debug preset",
       "steps": [
         { "type": "configure", "name": "debug" },
         { "type": "build", "name": "debug" },
@@ -231,7 +231,7 @@
     },
     {
       "name": "debug-clang",
-      "displayName": "Mesma coisa com clang, para pegar divergencia de compilador",
+      "displayName": "Same workflow with Clang to catch compiler divergences",
       "steps": [
         { "type": "configure", "name": "debug-clang" },
         { "type": "build", "name": "debug-clang" },
@@ -240,7 +240,7 @@
     },
     {
       "name": "debug-asan",
-      "displayName": "Configure, build e teste sob address/undefined sanitizer",
+      "displayName": "Configure, build, and test under Address/Undefined sanitizers",
       "steps": [
         { "type": "configure", "name": "debug-asan" },
         { "type": "build", "name": "debug-asan" },
@@ -249,7 +249,7 @@
     },
     {
       "name": "fuzz",
-      "displayName": "Configure, build e teste sob libFuzzer (corpus incluido, sem mutar)",
+      "displayName": "Configure, build, and test under libFuzzer (corpus replay only, no mutation)",
       "steps": [
         { "type": "configure", "name": "fuzz" },
         { "type": "build", "name": "fuzz" },
@@ -258,7 +258,7 @@
     },
     {
       "name": "release",
-      "displayName": "Configure, build e teste em Release",
+      "displayName": "Configure, build, and test in Release",
       "steps": [
         { "type": "configure", "name": "release" },
         { "type": "build", "name": "release" },
@@ -267,7 +267,7 @@
     },
     {
       "name": "gates",
-      "displayName": "Rotina completa de fechar mudanca: build, testes e portoes estaticos",
+      "displayName": "Full pre-merge routine: build, tests, and static gates",
       "steps": [
         { "type": "configure", "name": "debug" },
         { "type": "build", "name": "debug" },
@@ -277,7 +277,7 @@
     },
     {
       "name": "debug-hardened",
-      "displayName": "Configure, build e teste com libstdc++ em modo depuracao e binario endurecido",
+      "displayName": "Configure, build, and test with libstdc++ debug mode and hardened binary",
       "steps": [
         { "type": "configure", "name": "debug-hardened" },
         { "type": "build", "name": "debug-hardened" },
@@ -286,7 +286,7 @@
     },
     {
       "name": "debug-valgrind",
-      "displayName": "Configure, build e teste com cada executavel sob Valgrind memcheck",
+      "displayName": "Configure, build, and test with every executable under Valgrind memcheck",
       "steps": [
         { "type": "configure", "name": "debug-valgrind" },
         { "type": "build", "name": "debug-valgrind" },
@@ -295,7 +295,7 @@
     },
     {
       "name": "coverage",
-      "displayName": "Configure, build e teste instrumentado para cobertura (relatorio: ci/jobs/coverage.sh)",
+      "displayName": "Configure, build, and test instrumented for coverage (report: ci/jobs/coverage.sh)",
       "steps": [
         { "type": "configure", "name": "coverage" },
         { "type": "build", "name": "coverage" },

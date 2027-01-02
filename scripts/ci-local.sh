@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Atalho mantido para quem ja usa este caminho. A CI local agora mora em ci/run-local.sh, o
-# mesmo ponto de entrada que o GitHub Actions chama; os nomes antigos de job continuam
-# aceitos (debug, debug-clang, release, sanitizers, gates, mqtt).
+# Compatibility wrapper kept for existing callers. Local CI now lives in ci/run-local.sh,
+# the same entry point used by GitHub Actions; legacy job names remain accepted
+# (debug, debug-clang, release, sanitizers, gates, mqtt).
 exec "$(dirname "${BASH_SOURCE[0]}")/../ci/run-local.sh" "$@"

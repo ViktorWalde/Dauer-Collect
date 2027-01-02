@@ -1,5 +1,13 @@
+/// Responsibility: Parse, validate, and document command-line configuration flags before any
+/// system resource is opened, accumulating all syntax and semantic errors together.
+/// Role: specialist
+/// Orchestrated by: apps/dauercollect
+/// Criticality: availability, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Application
+
 #include "dauercollect/app/config.hpp"
 
+#include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/platform/number_scanning.hpp"
 
 #include <algorithm>
@@ -10,31 +18,49 @@
 #include <format>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace dauercollect::app {
 namespace {
 
 using platform::parse_exact;
 
+/// Linux network interface name length limit (`IFNAMSIZ - 1`).
+constexpr std::size_t max_interface_name_length = 15;
+
 [[nodiscard]] auto make_error(std::string message) -> ConfigResult {
   return ConfigResult{
       .config = std::nullopt, .message = std::move(message), .help_requested = false};
 }
 
-/// Opcoes que exigem um valor depois do nome.
+[[nodiscard]] auto join_errors(const std::vector<std::string>& errors) -> std::string {
+  std::string message;
+
+  for (std::size_t index = 0; index < errors.size(); ++index) {
+    if (index > 0) {
+      message.push_back('\n');
+    }
+
+    message += errors[index];
+  }
+
+  return message;
+}
+
+/// Options that require a following value argument.
 ///
-/// Existe para separar duas falhas que se parecem na linha de comando e nao se parecem em
-/// nada para quem le a mensagem: `--fleet` no fim da linha e uma opcao valida sem o valor
-/// dela, e `--flet` no fim da linha e um erro de digitacao. Sem esta lista, a checagem de
-/// "falta valor" vem primeiro e responde as duas do mesmo jeito, mandando quem digitou
-/// errado procurar um valor ausente em vez do proprio nome.
+/// Separates two failures that look similar on the command line but mean completely
+/// different things to the operator: trailing `--fleet` is a valid option missing its value,
+/// whereas trailing `--flet` is a typo. Without this allowlist, a "missing value" check
+/// would fire first for both, sending a user with a typo looking for a missing argument
+/// instead of the misspelled flag.
 ///
-/// A lista acompanha a cadeia de comparacoes abaixo. Se as duas divergirem, a opcao
-/// esquecida aqui e recusada como desconhecida -- ruido visivel, e nao valor lido do
-/// lugar errado.
+/// Kept in sync with the branch chain below. If the two ever diverge, an option omitted here
+/// is rejected as unknown -- a visible failure rather than silently misreading a value.
 [[nodiscard]] auto takes_value(std::string_view argument) noexcept -> bool {
   constexpr std::array<std::string_view, 13> options_with_value{
       "--source",
@@ -58,42 +84,43 @@ using platform::parse_exact;
 } // namespace
 
 auto usage_text() -> std::string {
-  return R"(dauercollect - coletor de telemetria CAN/J1939 com fila duravel
+  return R"(dauercollect - CAN/J1939 telemetry collector with durable queue
 
-Uso: dauercollect_app [opcoes]
+Usage: dauercollect_app [options]
 
-Fonte de leituras:
-  --source <simulated|socketcan>  origem dos quadros            (padrao: simulated)
-  --can-interface <nome>          interface SocketCAN           (padrao: vcan0)
+Reading source:
+  --source <simulated|socketcan>  frame source                  (default: simulated)
+  --can-interface <name>          SocketCAN interface           (default: vcan0)
 
-Identidade:
-  --fleet <nome>                  frota/fazenda                 (padrao: fazenda-norte)
-  --equipment <nome>              equipamento                   (padrao: colheitadeira-01)
+Identity:
+  --fleet <name>                  fleet/farm identifier         (default: fazenda-norte)
+  --equipment <name>              equipment identifier          (default: colheitadeira-01)
 
-Fila duravel:
-  --journal <caminho>             arquivo da fila               (padrao: dauercollect.journal)
-  --no-sync                       nao chamar fsync a cada registro (so em bancada)
+Durable queue:
+  --journal <path>                journal file path             (default: dauercollect.journal)
+  --no-sync                       skip fsync per record (bench use only)
 
-Uplink MQTT:
-  --broker-host <host>            endereco do broker            (padrao: 127.0.0.1)
-  --broker-port <porta>           porta do broker               (padrao: 1883)
-  --client-id <id>                identificador MQTT            (padrao: dauercollect)
-  --username <usuario>            usuario MQTT                  (padrao: vazio)
-  --password <senha>              senha MQTT                    (padrao: vazio)
+MQTT uplink:
+  --broker-host <host>            broker address                (default: 127.0.0.1)
+  --broker-port <port>            broker port                   (default: 1883)
+  --client-id <id>                MQTT client identifier        (default: dauercollect)
+  --username <user>               MQTT username                 (default: empty)
+  --password <pass>               MQTT password                 (default: empty)
 
-Ritmo:
-  --cycle-interval-ms <ms>        pausa entre ciclos ociosos    (padrao: 200)
-  --max-readings <n>              teto de leituras por ciclo    (padrao: 256)
-  --max-cycles <n>                encerra apos n ciclos; 0 = sem limite
+Pacing:
+  --cycle-interval-ms <ms>        sleep between idle cycles     (default: 200)
+  --max-readings <n>              max readings per cycle        (default: 256)
+  --max-cycles <n>                exit after n cycles; 0 = unlimited
 
-Diagnostico:
-  --debug                         liga o log de depuracao
-  --help                          mostra esta ajuda
+Diagnostics:
+  --debug                         enable debug logging
+  --help                          show this help message
 )";
 }
 
 auto parse_config(std::span<const std::string_view> arguments) -> ConfigResult {
   Config config;
+  std::vector<std::string> errors;
 
   for (std::size_t index = 0; index < arguments.size(); ++index) {
     const std::string_view argument = arguments[index];
@@ -112,16 +139,17 @@ auto parse_config(std::span<const std::string_view> arguments) -> ConfigResult {
       continue;
     }
 
-    // Nome antes de valor: so faz sentido cobrar o valor de uma opcao que existe.
+    // Check option name before value: only demand a value for a recognized option.
     if (!takes_value(argument)) {
-      return make_error(std::format("opcao desconhecida: '{}'", argument));
+      errors.push_back(std::format("unknown option: '{}'", argument));
+      continue;
     }
 
-    // Toda opcao daqui para baixo tem valor. Checar a existencia do proximo argumento
-    // uma vez so evita repetir o mesmo `if` em cada ramo -- e evita o erro classico de
-    // esquecer a checagem em um deles e ler fora do vetor.
+    // Every option below takes a value. Checking for the next argument once avoids repeating
+    // the same bounds check in every branch -- and prevents accidentally reading past the end.
     if (index + 1 >= arguments.size()) {
-      return make_error(std::format("opcao '{}' exige um valor", argument));
+      errors.push_back(std::format("option '{}' requires a value", argument));
+      continue;
     }
 
     const std::string_view value = arguments[++index];
@@ -132,7 +160,7 @@ auto parse_config(std::span<const std::string_view> arguments) -> ConfigResult {
       } else if (value == "socketcan") {
         config.source = SourceKind::SocketCan;
       } else {
-        return make_error(std::format("fonte desconhecida: '{}'", value));
+        errors.push_back(std::format("unknown source: '{}'", value));
       }
 
       continue;
@@ -155,30 +183,72 @@ auto parse_config(std::span<const std::string_view> arguments) -> ConfigResult {
     } else if (argument == "--password") {
       config.password = value;
     } else if (argument == "--broker-port") {
-      if (!parse_exact(value, config.broker_port)) {
-        return make_error(std::format("porta invalida: '{}'", value));
+      std::uint16_t port = 0;
+
+      if (!parse_exact(value, port) || port == 0) {
+        errors.push_back(std::format("invalid port: '{}'", value));
+      } else {
+        config.broker_port = port;
       }
     } else if (argument == "--max-readings") {
-      if (!parse_exact(value, config.max_readings_per_cycle) ||
-          config.max_readings_per_cycle == 0) {
-        return make_error(
-            std::format("--max-readings exige um inteiro positivo, veio '{}'", value));
+      std::size_t max_readings = 0;
+
+      if (!parse_exact(value, max_readings) || max_readings == 0) {
+        errors.push_back(
+            std::format("--max-readings requires a positive integer, got '{}'", value));
+      } else {
+        config.max_readings_per_cycle = max_readings;
       }
     } else if (argument == "--max-cycles") {
-      if (!parse_exact(value, config.max_cycles)) {
-        return make_error(std::format("--max-cycles exige um inteiro, veio '{}'", value));
+      std::size_t max_cycles = 0;
+
+      if (!parse_exact(value, max_cycles)) {
+        errors.push_back(std::format("--max-cycles requires an integer, got '{}'", value));
+      } else {
+        config.max_cycles = max_cycles;
       }
     } else if (argument == "--cycle-interval-ms") {
       std::uint32_t milliseconds = 0;
 
       if (!parse_exact(value, milliseconds)) {
-        return make_error(std::format("--cycle-interval-ms exige um inteiro, veio '{}'", value));
+        errors.push_back(std::format("--cycle-interval-ms requires an integer, got '{}'", value));
+      } else {
+        config.cycle_interval = std::chrono::milliseconds{milliseconds};
       }
-
-      config.cycle_interval = std::chrono::milliseconds{milliseconds};
     } else {
-      return make_error(std::format("opcao desconhecida: '{}'", argument));
+      errors.push_back(std::format("unknown option: '{}'", argument));
     }
+  }
+
+  // Semantic and cross-field validations (RF-34, D-14, N-09): catch unusable configuration
+  // before opening any OS resource, reporting all issues at once.
+  if (config.journal_path.empty()) {
+    errors.emplace_back("--journal must not be empty");
+  }
+
+  if (config.broker_host.empty()) {
+    errors.emplace_back("--broker-host must not be empty");
+  }
+
+  if (config.can_interface.empty() || config.can_interface.size() > max_interface_name_length) {
+    errors.push_back(
+        std::format("invalid --can-interface '{}': must be between 1 and {} characters",
+                    config.can_interface, max_interface_name_length));
+  }
+
+  if (!config.password.empty() && config.username.empty()) {
+    errors.emplace_back("--password requires --username (MQTT 3.1.1 forbids password without "
+                        "username)");
+  }
+
+  try {
+    static_cast<void>(domain::Equipment{config.fleet, config.equipment});
+  } catch (const std::invalid_argument& error) {
+    errors.push_back(std::format("invalid identity: {}", error.what()));
+  }
+
+  if (!errors.empty()) {
+    return make_error(join_errors(errors));
   }
 
   return ConfigResult{.config = config, .message = {}, .help_requested = false};

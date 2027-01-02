@@ -4,7 +4,7 @@
 /out/
 /target/
 
-# Artefatos C/C++
+# C/C++ build artifacts
 *.o
 *.obj
 *.a
@@ -23,32 +23,33 @@
 *.swo
 *~
 
-# Sistema operacional
+# Operating system
 .DS_Store
 .directory
 Thumbs.db
 
-# Fila duravel gerada em execucao (inclusive o temporario da compactacao)
+# Durable queue generated at runtime (including compaction temp file and lock)
 *.journal
 *.journal.compact
+*.journal.lock
 
-# Logs, dumps e temporarios
+# Logs, dumps, and temporary files
 *.log
 core
 *.core
 *.tmp
 *.temp
 
-# Segredos e configuracao local
+# Secrets and local configuration
 .env
 .env.*
 !.env.example
 
-# Contexto privado do projeto
+# Private project context
 /docsprivate/
 /DauerSim/docsprivate
 
-# Ferramentas de IA/agent locais
+# Local AI/agent tools
 /CLAUDE.md
 /AGENTS.md
 /.agents/
@@ -62,9 +63,9 @@ core
 /.cursorrules
 /.github/copilot-instructions.md
 
-# Material de estudo pessoal, mantido fora do repositorio publico de proposito.
-# O arquivo continua em docs/ na maquina de quem estuda; ele so nao e versionado.
+# Personal study notes, intentionally kept out of the public repository.
+# The file remains in docs/ on the developer's machine; it is simply untracked.
 docs/ESTUDO.md
 
-# Bytecode do Python gerado ao rodar os scripts da CI.
+# Python bytecode generated when running CI scripts.
 __pycache__/

@@ -1,3 +1,11 @@
+/// Responsibility: Assemble concrete acquisition, durable queue, and MQTT uplink adapters
+/// from parsed CLI configuration, run the collector main loop with signal-driven graceful
+/// shutdown, and map fatal startup errors to exit codes.
+/// Role: composition root
+/// Orchestrated by: process entry point
+/// Criticality: availability [provisional]
+/// Documented in: docs/engineering/08-responsibilities.md, section 2.6
+
 #include "dauercollect/acquisition/j1939.hpp"
 #include "dauercollect/acquisition/reading_source.hpp"
 #include "dauercollect/acquisition/simulated_reading_source.hpp"
@@ -43,36 +51,36 @@ using dauercollect::uplink::MqttReadingPublisher;
 
 namespace platform = dauercollect::platform;
 
-/// Quadros J1939 plausiveis de um motor em regime, para a fonte simulada.
+/// Plausible J1939 frames for a running engine, used by the simulated source.
 ///
-/// Valores escolhidos para serem reconheciveis ao olhar o broker: 1500 rpm, 85 graus de
-/// arrefecimento, 20 L/h e 75% de combustivel. Um simulador que emitisse zeros passaria
-/// nos mesmos testes e nao mostraria nada.
+/// Values are chosen to be immediately recognizable when inspecting the broker: 1500 rpm,
+/// 85 C coolant temperature, 20 L/h fuel rate, and 75% fuel level. A simulator emitting
+/// zeros would pass the same checks while demonstrating nothing.
 [[nodiscard]] auto demonstration_frames() -> std::vector<CanFrame> {
   return {
-      // EEC1 (61444): torque a 25%, rotacao 1500 rpm (12000 * 0,125).
+      // EEC1 (61444): 25% torque, 1500 rpm engine speed (12000 * 0.125).
       CanFrame{.identifier = 0x0CF00400U,
                .data = {0xFF, 0x7D, 0x96, 0xE0, 0x2E, 0x00, 0xFF, 0xFF},
                .length = 8},
-      // ET1 (65262): arrefecimento 85 C (125 - 40), combustivel 40 C.
+      // ET1 (65262): 85 C coolant (125 - 40), 40 C fuel temperature.
       CanFrame{.identifier = 0x18FEEE00U,
                .data = {0x7D, 0x50, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
                .length = 8},
-      // LFE (65266): consumo 20 L/h (400 * 0,05).
+      // LFE (65266): 20 L/h fuel rate (400 * 0.05).
       CanFrame{.identifier = 0x18FEF200U,
                .data = {0x90, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
                .length = 8},
-      // DD (65276): tanque em 75% (187 * 0,4).
+      // DD (65276): 75% fuel level (187 * 0.4).
       CanFrame{.identifier = 0x18FEFC00U,
                .data = {0xFF, 0xBB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
                .length = 8},
   };
 }
 
-/// Fonte escolhida pela configuracao, junto com o numerador que ela usa.
+/// Source chosen by configuration, paired with the sequence generator it owns.
 ///
-/// O numerador vem junto porque precisa ser realimentado com o que a fila duravel
-/// recuperou, e a porta `ReadingSource` -- corretamente -- nao expoe esse detalhe.
+/// The generator travels alongside because it must be re-seeded from durable queue
+/// watermarks, and the `ReadingSource` port deliberately does not expose that detail.
 struct SelectedSource final {
   std::unique_ptr<ReadingSource> source;
   SequenceGenerator* sequences{nullptr};
@@ -91,7 +99,7 @@ struct SelectedSource final {
 
     return SelectedSource{.source = std::move(source), .sequences = sequences};
 #else
-    throw std::runtime_error{"fonte socketcan indisponivel: build sem suporte a Linux"};
+    throw std::runtime_error{"socketcan source unavailable: built without Linux support"};
 #endif
   }
 
@@ -107,15 +115,14 @@ struct SelectedSource final {
   return SelectedSource{.source = std::move(source), .sequences = sequences};
 }
 
-/// Continua a numeracao de onde o processo anterior parou.
+/// Continues sequence numbering from where the previous process stopped.
 ///
-/// Sem este passo, reiniciar depois de uma queda faria o coletor emitir sequencia 1 de
-/// novo para leituras novas, e o consumidor as descartaria como duplicatas de algo que ja
-/// tinha recebido -- perda de dado causada justamente pelo mecanismo que existe para
-/// evitar perda de dado.
+/// Uses the per-equipment watermarks persisted by the journal (`last_sequences`) rather than
+/// only pending readings: even after draining and compacting the entire queue, sequence
+/// numbers keep advancing without resetting to 1 (D-01).
 auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequences) -> void {
-  for (const auto& reading : queue.recovered()) {
-    sequences.observe(reading.equipment(), reading.sequence());
+  for (const auto& [equipment, sequence] : queue.last_sequences()) {
+    sequences.observe(equipment, sequence);
   }
 }
 
@@ -131,9 +138,9 @@ auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequ
       .sync_on_write = config.sync_on_write}};
 
   if (queue.discarded_on_open() > 0) {
-    platform::log_warning(std::format(
-        "journal tinha {} byte(s) invalidos no fim e foram descartados: escrita interrompida",
-        queue.discarded_on_open()));
+    platform::log_warning(
+        std::format("journal had {} invalid trailing byte(s) discarded on open: interrupted write",
+                    queue.discarded_on_open()));
   }
 
   auto selected = make_source(config, equipment);
@@ -147,8 +154,8 @@ auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequ
 
   Collector collector{*selected.source, queue, publisher};
 
-  platform::log_info(std::format("dauercollect iniciado: equipamento={} journal={} broker={}:{} "
-                                 "pendentes-recuperados={}",
+  platform::log_info(std::format("dauercollect started: equipment={} journal={} broker={}:{} "
+                                 "recovered-pending={}",
                                  equipment.topic_name(), config.journal_path.string(),
                                  config.broker_host, config.broker_port, queue.depth()));
 
@@ -161,30 +168,30 @@ auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequ
 
     const auto report = collector.run_cycle(config.max_readings_per_cycle);
 
-    // Log por transicao, nao por ciclo. Um aviso a cada 200 ms com o broker fora do ar
-    // encheria o journal em minutos e esconderia o momento em que a rede voltou, que e a
-    // unica informacao que alguem procura depois.
+    // Log on state transitions, not every cycle. Warning every 200 ms while the broker is
+    // down would flood journald in minutes and bury the moment connectivity returned, which
+    // is the one event operators actually look for later.
     if (report.uplink_failed && !uplink_was_down) {
-      platform::log_warning(std::format("uplink indisponivel ({}); fila crescendo, backlog={}",
+      platform::log_warning(std::format("uplink unavailable ({}); queue growing, backlog={}",
                                         publisher.last_error(), report.backlog));
       uplink_was_down = true;
     } else if (!report.uplink_failed && uplink_was_down) {
-      platform::log_info(std::format("uplink restabelecido; backlog={}", report.backlog));
+      platform::log_info(std::format("uplink restored; backlog={}", report.backlog));
       uplink_was_down = false;
     }
 
-    platform::log_debug(std::format("ciclo={} coletadas={} publicadas={} backlog={}", cycle,
+    platform::log_debug(std::format("cycle={} collected={} published={} backlog={}", cycle,
                                     report.collected, report.published, report.backlog));
 
-    // Dormir so quando o ciclo nao teve trabalho. Com backlog para escoar, pausar
-    // atrasaria a recuperacao justamente depois de a rede voltar.
-    if (report.collected == 0 && report.published == 0) {
-      // Ciclo ocioso e exatamente quando o broker deixa de ver trafego nosso e comeca a
-      // contar o keep-alive. O ping vai aqui, antes da pausa, para que o silencio do
-      // barramento nao vire conexao derrubada -- e ele so faz alguma coisa quando o
-      // prazo se aproxima, entao ciclos ociosos curtos nao custam pacote nenhum.
+    // Sleep only when the cycle did no work and the source has drained its socket. If the
+    // socket still has pending frames (e.g., burst of ignored frames or batch limit hit),
+    // sleeping 200 ms would risk silent kernel receive-buffer drops (N-03).
+    if (report.collected == 0 && report.published == 0 && !selected.source->has_pending_data()) {
+      // Idle cycles are precisely when the broker stops seeing traffic and starts counting
+      // keep-alive. Ping here before sleeping so bus silence does not drop the connection --
+      // `keep_alive()` only transmits near the deadline, so short idle cycles cost nothing.
       if (!publisher.keep_alive()) {
-        platform::log_debug(std::format("keep-alive falhou ({}); a proxima publicacao reconecta",
+        platform::log_debug(std::format("keep-alive failed ({}); next publish will reconnect",
                                         publisher.last_error()));
       }
 
@@ -193,7 +200,7 @@ auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequ
   }
 
   publisher.disconnect();
-  platform::log_info(std::format("dauercollect encerrado; backlog preservado={}", queue.depth()));
+  platform::log_info(std::format("dauercollect stopped; preserved backlog={}", queue.depth()));
 
   return EXIT_SUCCESS;
 }
@@ -201,10 +208,17 @@ auto restore_sequences(const JournalReadingQueue& queue, SequenceGenerator& sequ
 } // namespace
 
 auto main(int argc, char** argv) -> int {
-  // `argv` e um vetor cru de C. Converte-lo para `span` uma unica vez isola a aritmetica
-  // de ponteiro na fronteira do programa; do `parse_config` para dentro so existem nomes.
-  const auto raw_arguments = std::span{argv, static_cast<std::size_t>(argc)}.subspan(1);
-  const std::vector<std::string_view> arguments{raw_arguments.begin(), raw_arguments.end()};
+  // `argv` is a raw C array. Converting it to a `span` once isolates pointer arithmetic to
+  // the program boundary; from `parse_config` inward only named string views exist. The
+  // `argc > 1 && argv != nullptr` guard avoids UB if invoked with `argc == 0` via `execve`
+  // (N-09).
+  std::vector<std::string_view> arguments;
+
+  if (argc > 1 && argv != nullptr) {
+    const auto raw_arguments = std::span{argv, static_cast<std::size_t>(argc)}.subspan(1);
+    arguments.assign(raw_arguments.begin(), raw_arguments.end());
+  }
+
   const auto parsed = dauercollect::app::parse_config(arguments);
 
   if (parsed.help_requested) {
@@ -220,10 +234,10 @@ auto main(int argc, char** argv) -> int {
   try {
     return run(*parsed.config);
   } catch (const std::exception& error) {
-    // Falha de inicializacao (identidade invalida, journal inacessivel, interface CAN
-    // inexistente) termina o processo com mensagem em vez de `std::terminate`. Sob
-    // systemd, isso vira uma linha legivel no journal e um `Restart=on-failure` util.
-    platform::log_error(std::format("falha fatal: {}", error.what()));
+    // Startup failures (invalid identity, inaccessible journal, missing CAN interface) exit
+    // with a clear error message instead of `std::terminate`. Under systemd, this becomes a
+    // readable journal line and triggers `Restart=on-failure`.
+    platform::log_error(std::format("fatal error: {}", error.what()));
     return EXIT_FAILURE;
   }
 }

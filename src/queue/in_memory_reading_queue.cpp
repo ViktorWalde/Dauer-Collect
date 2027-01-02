@@ -1,3 +1,10 @@
+/// Responsibility: Provide an in-memory FIFO implementation of `ReadingQueue` for
+/// deterministic unit testing and diskless bench execution.
+/// Role: specialist
+/// Orchestrated by: app/collector, tests
+/// Criticality: data [provisional]
+/// Documented in: docs/engineering/08-responsibilities.md, section 2.5
+
 #include "dauercollect/queue/in_memory_reading_queue.hpp"
 
 #include "dauercollect/domain/reading.hpp"
@@ -21,10 +28,10 @@ auto InMemoryReadingQueue::peek() const -> std::optional<domain::Reading> {
 }
 
 auto InMemoryReadingQueue::ack(const domain::Reading& reading) -> void {
-  // Confirma apenas a frente, e apenas se for a mesma leitura. Um `ack` fora de ordem
-  // significa que o chamador publicou algo que a fila nao entregou: apagar a frente
-  // assim mesmo perderia uma leitura aceita, que e o unico erro que este projeto trata
-  // como inaceitavel. Ignorar mantem a leitura pendente e o proximo ciclo a reapresenta.
+  // Acknowledge only the front element and only if it matches `reading`. An out-of-order
+  // `ack` means the caller published something the queue did not hand out: popping the front
+  // anyway would lose an accepted reading, which is the one failure this project treats as
+  // unacceptable. Ignoring it keeps the reading pending so the next cycle presents it again.
   if (!pending_.empty() && pending_.front() == reading) {
     pending_.pop_front();
   }

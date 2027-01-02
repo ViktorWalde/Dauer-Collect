@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Serialize readings to the MQTT JSON payload and journal record wire
+/// formats and strictly parse journal records back into validated domain readings.
+/// Role: specialist
+/// Orchestrated by: queue, uplink
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Serialization
+
 #include "dauercollect/domain/reading.hpp"
 
 #include <optional>
@@ -8,27 +15,27 @@
 
 namespace dauercollect::serialization {
 
-/// Payload JSON publicado no broker, conforme o contrato de uplink.
+/// JSON payload published to the broker according to the uplink contract.
 ///
-/// Contem apenas `spn`, `raw_value`, `timestamp` e `sequence`: a identidade do
-/// equipamento ja e o topico (`dauer/{fleet}/{equipment}`), e repeti-la no corpo criaria
-/// duas fontes de verdade que podem divergir.
+/// Contains only `spn`, `raw_value`, `timestamp`, and `sequence`: equipment identity is
+/// already carried by the topic (`dauer/{fleet}/{equipment}`), and repeating it in the body
+/// would create two sources of truth that could diverge.
 [[nodiscard]] auto to_mqtt_payload(const domain::Reading& reading) -> std::string;
 
-/// Registro de uma linha da fila duravel.
+/// Single-line record for the durable queue.
 ///
-/// Diferente do payload, precisa da identidade: em disco nao existe topico para carregar
-/// essa informacao, e sem ela o processo reiniciado nao saberia para onde publicar o que
-/// ficou pendente.
+/// Unlike the MQTT payload, this includes equipment identity: on disk there is no topic to
+/// carry it, and without it a restarted process would not know where to publish pending
+/// readings.
 [[nodiscard]] auto to_journal_record(const domain::Reading& reading) -> std::string;
 
-/// Reconstroi a leitura gravada por `to_journal_record`.
+/// Reconstructs a reading written by `to_journal_record`.
 ///
-/// Deliberadamente um leitor do formato proprio, e nao um parser JSON de proposito geral:
-/// aceita espaco em branco e ordem de chaves livre, mas rejeita tudo que este projeto
-/// nunca escreve (escapes, aninhamento, numero fracionario, chave repetida ou faltando).
-/// Registro fora do formato e dado corrompido em disco, nao erro de programacao, entao a
-/// resposta e `std::nullopt`; cabe a fila decidir o que fazer com a linha ruim.
+/// Deliberately a parser for our own record format rather than a general-purpose JSON
+/// parser: accepts whitespace and arbitrary key order, but rejects everything this project
+/// never writes (escapes, nesting, fractional numbers, duplicate or missing keys). A
+/// malformed record represents on-disk corruption rather than a programming bug, so it
+/// returns `std::nullopt`; the queue decides how to handle the bad line.
 [[nodiscard]] auto parse_journal_record(std::string_view record) -> std::optional<domain::Reading>;
 
 } // namespace dauercollect::serialization

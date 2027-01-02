@@ -1,4 +1,4 @@
-# Avisos tratados como erro, iguais para todos os alvos do projeto.
+# Warnings treated as errors, applied uniformly across all project targets.
 
 function(dauercollect_enable_strict_warnings target_name)
   if(MSVC)
@@ -22,9 +22,9 @@ function(dauercollect_enable_strict_warnings target_name)
       -Wcast-qual
       -Wold-style-cast
       -Woverloaded-virtual
-      # O nucleo depende de classes base polimorficas (as portas). Estas duas pegam
-      # justamente o erro classico dessa forma: destrutor nao virtual na base e override
-      # esquecido no adaptador, que silenciosamente vira sobrecarga nova.
+      # The core relies on polymorphic base classes (ports). These catch the classic
+      # mistakes with that pattern: a non-virtual base destructor and a forgotten override
+      # in an adapter that silently becomes a new overload.
       -Wnon-virtual-dtor
       -Wnull-dereference
       -Wimplicit-fallthrough

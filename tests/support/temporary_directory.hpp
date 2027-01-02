@@ -7,11 +7,11 @@
 
 namespace dauercollect::testing {
 
-/// Diretorio temporario proprio de um caso de teste, apagado no destrutor.
+/// Scoped temporary directory for a single test case, removed on destruction.
 ///
-/// Cada instancia usa um nome aleatorio em vez de um fixo: casos que compartilhassem
-/// caminho passariam sozinhos e falhariam quando rodados juntos, que e o tipo de falha
-/// que se costuma culpar no "teste instavel" em vez de no teste errado.
+/// Each instance picks a random name instead of a fixed path: test cases sharing a path
+/// would pass in isolation and fail when run concurrently, which is the kind of bug people
+/// misdiagnose as a "flaky test" instead of a broken test.
 class TemporaryDirectory final {
 public:
   TemporaryDirectory() {
@@ -34,9 +34,9 @@ public:
   auto operator=(TemporaryDirectory&&) -> TemporaryDirectory& = delete;
 
   ~TemporaryDirectory() {
-    // Destrutor nao pode lancar; a sobrecarga com `error_code` e a unica forma correta de
-    // remover aqui. Falhar a limpeza deixa lixo em /tmp, o que e preferivel a derrubar o
-    // processo de teste e perder o relatorio.
+    // Destructors must not throw; the `error_code` overload is the only safe way to clean up
+    // here. Failing cleanup leaves files in /tmp, which is preferable to aborting the test
+    // binary and losing the test report.
     std::error_code error;
     std::filesystem::remove_all(path_, error);
   }

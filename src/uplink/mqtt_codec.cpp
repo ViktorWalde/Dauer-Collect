@@ -1,3 +1,11 @@
+/// Responsibility: Encode and decode the MQTT 3.1.1 publisher control packets (`CONNECT`,
+/// `CONNACK`, QoS 1 `PUBLISH`, `PUBACK`, `PINGREQ`, `PINGRESP`, `DISCONNECT`) and variable-length
+/// remaining-length varints strictly according to the protocol specification.
+/// Role: specialist
+/// Orchestrated by: uplink/mqtt_reading_publisher
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section MQTT Contract
+
 #include "dauercollect/uplink/mqtt_codec.hpp"
 
 #include <cstddef>
@@ -11,34 +19,34 @@
 namespace dauercollect::uplink {
 namespace {
 
-/// Maximo de bytes de um varint de comprimento restante (secao 2.2.3).
+/// Maximum bytes in a remaining-length varint (MQTT 3.1.1 section 2.2.3).
 constexpr std::size_t max_remaining_length_bytes = 4;
 
 constexpr std::uint8_t continuation_bit = 0x80U;
 constexpr std::uint8_t varint_value_mask = 0x7FU;
 
-/// Maior comprimento restante que cabe em quatro bytes de varint (secao 2.2.3).
+/// Largest remaining length representable in a 4-byte varint (section 2.2.3).
 constexpr std::size_t max_remaining_length = 268'435'455;
 
-/// Maior campo de texto que o prefixo de 16 bits consegue declarar (secao 1.5.3).
+/// Largest UTF-8 string field representable with a 16-bit length prefix (section 1.5.3).
 constexpr std::size_t max_string_length = 0xFFFF;
 
-/// Cabecalho fixo: tipo nos 4 bits altos, flags nos 4 baixos.
+/// Fixed header byte: packet type in upper 4 bits, flags in lower 4 bits.
 [[nodiscard]] constexpr auto fixed_header(PacketType type, std::uint8_t flags) noexcept
     -> std::uint8_t {
   return static_cast<std::uint8_t>((static_cast<std::uint8_t>(type) << 4U) | flags);
 }
 
-/// Campo de tamanho variavel do MQTT: dois bytes de tamanho, big-endian, seguidos dos
-/// bytes. E o mesmo formato para topico, identificador de cliente e credenciais.
+/// MQTT length-prefixed string field: 2-byte big-endian length followed by raw bytes.
+/// Shared format for topics, client identifiers, and credentials.
 auto append_string(PacketBytes& packet, std::string_view value) -> void {
-  // Sem esta recusa, o `static_cast` abaixo truncava o tamanho em silencio: um topico de
-  // 65 536 bytes era declarado com tamanho 0, e o broker lia o proprio topico como o resto
-  // do pacote. Achado pelo alvo de fuzz `mqtt_codec`. Quem chama (`publish`) traduz a
-  // excecao em falha de entrega, que e o contrato da porta.
+  // Without this check, the `static_cast` below silently truncated the length: a 65,536-byte
+  // topic was declared with length 0 and the broker parsed the topic itself as the rest of
+  // the packet. Found by the `mqtt_codec` fuzz target. The caller (`publish`) translates the
+  // exception into a delivery failure per the port contract.
   if (value.size() > max_string_length) {
-    throw std::length_error{std::format("campo MQTT de {} bytes passa do limite de {}",
-                                        value.size(), max_string_length)};
+    throw std::length_error{
+        std::format("MQTT field of {} bytes exceeds limit of {}", value.size(), max_string_length)};
   }
 
   const auto length = static_cast<std::uint16_t>(value.size());
@@ -50,7 +58,7 @@ auto append_string(PacketBytes& packet, std::string_view value) -> void {
   }
 }
 
-/// Junta cabecalho fixo, comprimento restante e corpo em um pacote pronto para o socket.
+/// Combines fixed header, remaining-length varint, and body into a socket-ready packet.
 [[nodiscard]] auto assemble(std::uint8_t header, const PacketBytes& body) -> PacketBytes {
   PacketBytes packet;
   packet.push_back(header);
@@ -62,34 +70,33 @@ auto append_string(PacketBytes& packet, std::string_view value) -> void {
   return packet;
 }
 
-/// Confere cabecalho fixo e comprimento de um pacote curto de tamanho conhecido.
+/// Verifies fixed header and remaining length for a short fixed-size packet.
 [[nodiscard]] auto is_expected_packet(std::span<const std::uint8_t> packet, PacketType type,
                                       std::size_t expected_size) noexcept -> bool {
   if (packet.size() != expected_size) {
     return false;
   }
 
-  // Compara so os 4 bits de tipo: os 4 baixos sao flags, e exigir zero neles rejeitaria
-  // pacote valido de broker que use uma flag reservada de forma diferente.
-  return (packet[0] >> 4U) == static_cast<std::uint8_t>(type) &&
+  // MQTT-2.2.2-1 requires reserved flags `0000` on CONNACK, PUBACK, and PINGRESP (N-09).
+  return packet[0] == fixed_header(type, 0U) &&
          packet[1] == static_cast<std::uint8_t>(expected_size - 2);
 }
 
 } // namespace
 
 auto encode_remaining_length(std::size_t length) -> PacketBytes {
-  // O laco abaixo para em quatro bytes. Acima do teto, o quarto byte saia com o bit de
-  // continuacao ligado e o valor truncado: um varint que nenhum decodificador aceita.
+  // The loop below stops at four bytes. Above the maximum, the fourth byte would retain the
+  // continuation bit with a truncated value -- a varint no decoder accepts.
   if (length > max_remaining_length) {
     throw std::length_error{
-        std::format("comprimento restante {} passa do limite de {}", length, max_remaining_length)};
+        std::format("remaining length {} exceeds limit of {}", length, max_remaining_length)};
   }
 
   PacketBytes encoded;
 
-  // O laco sempre gera pelo menos um byte, inclusive para comprimento zero: PINGREQ e
-  // DISCONNECT tem corpo vazio e precisam do byte 0x00 explicito, senao o broker leria o
-  // inicio do proximo pacote como se fosse o comprimento deste.
+  // Always emits at least one byte, including for zero length: PINGREQ and DISCONNECT have
+  // empty bodies and require an explicit 0x00 byte, otherwise the broker would parse the
+  // start of the next packet as this packet's length.
   for (std::size_t index = 0; index < max_remaining_length_bytes; ++index) {
     auto byte = static_cast<std::uint8_t>(length % 128U);
     length /= 128U;
@@ -131,7 +138,7 @@ auto encode_connect(const ConnectOptions& options) -> PacketBytes {
   PacketBytes body;
 
   append_string(body, "MQTT");
-  body.push_back(4U); // nivel do protocolo: 4 == MQTT 3.1.1
+  body.push_back(4U); // protocol level: 4 == MQTT 3.1.1
 
   std::uint8_t flags = 0;
 
@@ -143,8 +150,8 @@ auto encode_connect(const ConnectOptions& options) -> PacketBytes {
     flags = static_cast<std::uint8_t>(flags | 0x80U);
   }
 
-  // A senha so vai junto com o usuario, como manda a secao 3.1.2.9. Enviar senha sem
-  // usuario e pacote malformado, e o broker responde derrubando a conexao sem explicar.
+  // Password may only be sent alongside a username per section 3.1.2.9. Sending a password
+  // without a username is malformed and causes the broker to drop the connection silently.
   if (!options.username.empty() && !options.password.empty()) {
     flags = static_cast<std::uint8_t>(flags | 0x40U);
   }
@@ -168,11 +175,21 @@ auto encode_connect(const ConnectOptions& options) -> PacketBytes {
 
 auto encode_publish(std::string_view topic, std::string_view payload,
                     std::uint16_t packet_identifier) -> PacketBytes {
+  // MQTT-3.3.2-1 requires a non-empty topic name; MQTT-2.3.1-1 requires a non-zero packet
+  // identifier for QoS > 0 (N-09).
+  if (topic.empty()) {
+    throw std::invalid_argument{"MQTT PUBLISH topic must not be empty"};
+  }
+
+  if (packet_identifier == 0U) {
+    throw std::invalid_argument{"MQTT packet identifier must not be zero for QoS 1"};
+  }
+
   PacketBytes body;
   append_string(body, topic);
 
-  // O identificador do pacote so existe em QoS maior que zero; e por ele que o PUBACK
-  // diz *qual* mensagem foi confirmada.
+  // Packet identifier is present only for QoS > 0; PUBACK echoes it to identify which
+  // message was acknowledged.
   body.push_back(static_cast<std::uint8_t>(packet_identifier >> 8U));
   body.push_back(static_cast<std::uint8_t>(packet_identifier & 0xFFU));
 
@@ -180,9 +197,8 @@ auto encode_publish(std::string_view topic, std::string_view payload,
     body.push_back(static_cast<std::uint8_t>(character));
   }
 
-  // Flags 0x02 == QoS 1, sem DUP e sem RETAIN. RETAIN faria o broker guardar a ultima
-  // leitura e entrega-la a todo assinante novo, o que em telemetria significa entregar
-  // um dado velho como se fosse atual.
+  // Flags 0x02 == QoS 1, DUP=0, RETAIN=0. Enabling RETAIN would make the broker cache the
+  // last reading and deliver stale telemetry to every new subscriber as if it were live.
   return assemble(fixed_header(PacketType::Publish, 0x02U), body);
 }
 
@@ -197,6 +213,12 @@ auto encode_disconnect() -> PacketBytes {
 auto decode_connack(std::span<const std::uint8_t> packet) noexcept
     -> std::optional<ConnectReturnCode> {
   if (!is_expected_packet(packet, PacketType::Connack, 4)) {
+    return std::nullopt;
+  }
+
+  // MQTT-3.2.2.2: bits 7..1 of Connect Acknowledge Flags are reserved and must be zero, and
+  // with `clean_session=1` Session Present (bit 0) must also be zero (N-09).
+  if (packet[2] != 0x00U) {
     return std::nullopt;
   }
 

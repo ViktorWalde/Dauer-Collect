@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Parse, validate, and document command-line configuration flags before any
+/// system resource is opened, accumulating all syntax and semantic errors together.
+/// Role: specialist
+/// Orchestrated by: apps/dauercollect
+/// Criticality: availability, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Application
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -11,20 +18,20 @@
 
 namespace dauercollect::app {
 
-/// De onde as leituras vem.
+/// Telemetry acquisition source selection.
 enum class SourceKind : std::uint8_t {
-  /// Quadros J1939 sinteticos, sem barramento. Bancada e demonstracao.
+  /// Synthetic J1939 frames without a physical bus. For bench testing and demos.
   Simulated,
 
-  /// Barramento CAN real via SocketCAN (`can0` em campo, `vcan0` em bancada).
+  /// Real CAN bus via SocketCAN (`can0` in the field, `vcan0` on the bench).
   SocketCan,
 };
 
-/// Configuracao completa do processo, resolvida antes de qualquer recurso ser aberto.
+/// Complete process configuration, resolved before opening any external resource.
 ///
-/// Tudo tem padrao utilizavel: rodar `dauercollect_app` sem argumento nenhum produz um
-/// coletor funcional com fonte simulada. Um binario de campo que exige dez flags para
-/// subir e um binario que ninguem consegue diagnosticar as duas da manha.
+/// Every field has a usable default: running `dauercollect_app` with no arguments starts a
+/// working collector using the simulated source. A field binary that demands ten flags just
+/// to boot is one nobody can diagnose at 2 a.m.
 struct Config final {
   SourceKind source{SourceKind::Simulated};
   std::string can_interface{"vcan0"};
@@ -41,39 +48,38 @@ struct Config final {
   std::string username;
   std::string password;
 
-  /// Pausa entre ciclos quando nao ha nada a fazer.
+  /// Sleep duration between idle cycles.
   std::chrono::milliseconds cycle_interval{200};
 
-  /// Teto de leituras coletadas e publicadas por ciclo.
+  /// Maximum readings collected and published per cycle.
   std::size_t max_readings_per_cycle{256};
 
-  /// Encerra apos este numero de ciclos; zero significa rodar ate receber sinal.
-  /// Existe para o teste de ponta a ponta terminar sozinho, sem depender de matar o
-  /// processo do lado de fora.
+  /// Exit after this many cycles; zero runs until a shutdown signal is received.
+  /// Allows end-to-end checks to terminate cleanly without killing the process externally.
   std::size_t max_cycles{0};
 
   bool debug{false};
 };
 
-/// Resultado de interpretar a linha de comando.
+/// Result of parsing command-line arguments.
 struct ConfigResult final {
-  /// Preenchido quando os argumentos sao validos e o processo deve rodar.
+  /// Populated when arguments are valid and the process should run.
   std::optional<Config> config;
 
-  /// Texto a imprimir: erro, quando `config` esta vazio; ajuda, quando pedida.
+  /// Text to print: error diagnostics when `config` is empty, or help text when requested.
   std::string message;
 
-  /// `--help` foi pedido: imprimir `message` e sair com sucesso, nao com erro.
+  /// True when `--help` was requested: print `message` and exit with success.
   bool help_requested{false};
 };
 
-/// Interpreta os argumentos (sem o nome do programa).
+/// Parses command-line arguments (excluding the program name).
 ///
-/// Devolve erro em vez de lancar: argumento errado e uso incorreto, e a resposta util e
-/// uma mensagem mais o texto de ajuda, nao um `std::terminate` com stack trace.
+/// Returns errors rather than throwing: invalid flags are user input errors, where the right
+/// response is an actionable diagnostic plus usage text, not an unhandled exception.
 [[nodiscard]] auto parse_config(std::span<const std::string_view> arguments) -> ConfigResult;
 
-/// Texto de ajuda com todas as opcoes e seus padroes.
+/// Help text listing all CLI options and their defaults.
 [[nodiscard]] auto usage_text() -> std::string;
 
 } // namespace dauercollect::app

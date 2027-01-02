@@ -1,5 +1,13 @@
 #pragma once
 
+/// Responsibility: Represent an immutable telemetry reading preserving raw value,
+/// millisecond-normalized acquisition timestamp, identity, SPN, and sequence without
+/// transformation.
+/// Role: specialist
+/// Orchestrated by: acquisition, queue, serialization, uplink, app
+/// Criticality: data [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Domain
+
 #include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/spn.hpp"
 #include "dauercollect/domain/timestamp.hpp"
@@ -9,13 +17,13 @@
 
 namespace dauercollect::domain {
 
-/// Leitura imutavel de telemetria: uma amostra de um parametro em um instante.
+/// Immutable telemetry reading: a single parameter sample at a point in time.
 ///
-/// Responsabilidade: transportar, sem alterar, o que foi adquirido. Uma vez construida
-/// nao muda (sem setters). Invariantes de dominio:
-/// - `raw_value` e o valor bruto, sem escala nem offset;
-/// - `timestamp` e o instante da aquisicao, nunca recalculado depois;
-/// - equipamento, SPN e sequencia sao preservados como recebidos.
+/// Transports what was acquired without alteration. Once constructed, it never mutates (no
+/// setters). Domain invariants:
+/// - `raw_value` is the raw value, with no scaling or offset;
+/// - `timestamp` is the acquisition instant, never recomputed later;
+/// - equipment, SPN, and sequence are preserved as received.
 class Reading final {
 public:
   using RawValue = std::uint64_t;
@@ -29,7 +37,7 @@ public:
   [[nodiscard]] auto timestamp() const noexcept -> Timestamp;
   [[nodiscard]] auto sequence() const noexcept -> Sequence;
 
-  /// Topico MQTT de destino desta leitura: `dauer/<fleet>/<id>`.
+  /// Target MQTT topic for this reading: `dauer/<fleet>/<id>`.
   [[nodiscard]] auto mqtt_topic() const -> std::string;
 
 private:
@@ -40,12 +48,12 @@ private:
   Sequence sequence_;
 };
 
-/// Igualdade por valor: mesma aquisicao em todos os campos.
+/// Value equality: identical acquisition across every field.
 ///
-/// A fila usa esta igualdade para casar o `ack` com a leitura publicada. Comparar todos
-/// os campos, e nao so `(equipamento, sequencia)`, mantem a fila honesta: se um dia duas
-/// leituras diferentes recebessem a mesma sequencia, o `ack` falharia em vez de descartar
-/// a leitura errada em silencio.
+/// The queue uses this equality to match `ack` against the published reading. Comparing all
+/// fields rather than only `(equipment, sequence)` keeps the queue honest: if two distinct
+/// readings were ever assigned the same sequence, `ack` would fail instead of silently
+/// discarding the wrong reading.
 [[nodiscard]] auto operator==(const Reading& lhs, const Reading& rhs) noexcept -> bool;
 
 } // namespace dauercollect::domain

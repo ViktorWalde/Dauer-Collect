@@ -1,3 +1,10 @@
+/// Responsibility: Enforce a safe ASCII identifier alphabet for fleet and equipment names so
+/// MQTT topics and JSON fields never require escaping or risk wildcard injection.
+/// Role: specialist
+/// Orchestrated by: domain/reading, domain/sequence_generator, acquisition, serialization, app
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Domain
+
 #include "dauercollect/domain/equipment.hpp"
 
 #include <algorithm>
@@ -9,12 +16,12 @@
 namespace dauercollect::domain {
 namespace {
 
-/// Alfabeto permitido em cada parte da identidade.
+/// Allowed alphabet for each part of the identity.
 ///
-/// Lista branca, nao lista negra: proibir apenas os caracteres conhecidos como perigosos
-/// (`/`, `+`, `#`) deixaria passar espaco, aspas, byte nulo e UTF-8 arbitrario, e cada um
-/// deles vira um problema diferente uma camada adiante. Com lista branca, um caractere
-/// novo so entra por decisao explicita.
+/// Allowlist rather than denylist: blocking only known dangerous characters (`/`, `+`, `#`)
+/// would let spaces, quotes, null bytes, and arbitrary UTF-8 slip through, each becoming a
+/// different problem one layer down. With an allowlist, a new character is admitted only by
+/// explicit decision.
 [[nodiscard]] auto is_allowed(char character) noexcept -> bool {
   const bool is_lower = character >= 'a' && character <= 'z';
   const bool is_upper = character >= 'A' && character <= 'Z';

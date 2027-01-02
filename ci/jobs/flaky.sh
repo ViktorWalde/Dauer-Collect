@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Caca a teste intermitente (noturno): cada teste repetido ate falhar, em ordem aleatoria.
+# Flaky test hunt (nightly): repeats every test until failure in random order.
 #
-# Teste intermitente e defeito com prioridade de bug. Este job existe para que ele apareca
-# aqui, numa execucao dedicada, e nao como "rodar de novo" num PR.
+# A flaky test is a bug-priority defect. This job exists to surface flakes here in a
+# dedicated run instead of normalizing "just re-run" on PRs.
 # shellcheck source=../lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 readonly REPEAT="${FLAKY_REPEAT:-50}"
 
 for preset in debug debug-asan; do
-  ci_log "preset ${preset}: ${REPEAT} repeticoes por teste, ordem aleatoria"
+  ci_log "preset ${preset}: ${REPEAT} repetitions per test, random order"
   cmake --preset "$preset" >/dev/null
   cmake --build --preset "$preset"
   ci_ctest "$preset" --repeat "until-fail:${REPEAT}" --schedule-random \

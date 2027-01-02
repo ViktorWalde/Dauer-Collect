@@ -1,20 +1,24 @@
-# Arquitetura
+# Architecture
 
-DauerCollect e organizado para manter a regra de negocio longe das bordas instaveis:
-hardware, arquivo, rede e sistema operacional.
+DauerCollect is structured to keep business rules isolated from unstable boundaries:
+hardware, filesystem, network, and the operating system.
 
-Para percorrer o projeto de forma linear -- qual arquivo age em cada passo, qual variavel
-carrega o dado e quem chama quem -- ver [MAPA.md](MAPA.md).
+To walk through the project linearly -- which file acts at each step, which variable holds
+the data, and who calls whom -- see [MAP.md](MAP.md). For the auto-generated file-by-file
+responsibility inventory and Mermaid dependency graphs, see
+[ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md). For the formal architecture notes and
+responsibility catalog, see [engineering/04-architecture.md](engineering/04-architecture.md)
+and [engineering/08-responsibilities.md](engineering/08-responsibilities.md).
 
-O dominio sabe representar uma leitura. Ele nao sabe abrir uma interface CAN, gravar
-em disco, publicar MQTT ou rodar como servico. Essas partes entram por portas pequenas
-e adaptadores.
+The domain knows how to represent a reading. It does not know how to open a CAN interface,
+write to disk, publish over MQTT, or run as a daemon. Those concerns enter through small
+ports and adapters.
 
-## Visao Geral
+## Overview
 
 ```mermaid
 flowchart LR
-  Machine[Maquina CAN/J1939] --> Source[SocketCanReadingSource]
+  Machine[CAN/J1939 Machine] --> Source[SocketCanReadingSource]
   Sim[SimulatedReadingSource] --> SourcePort[ReadingSource]
   Source --> SourcePort
   SourcePort --> App[Collector]
@@ -25,54 +29,96 @@ flowchart LR
   Mqtt --> Broker[MQTT broker]
 ```
 
-## Camadas
+## Layers
 
 ### Domain
 
-Tipos atuais:
+Current types:
 
-- `Equipment`: identifica fazenda/frota e equipamento.
-- `Spn`: identifica o parametro J1939.
-- `Reading`: leitura imutavel com equipamento, SPN, valor bruto, timestamp de
-  aquisicao e sequencia.
-- `Timestamp`: instante de aquisicao, com formatacao e leitura em ISO 8601 UTC.
-- `SequenceGenerator`: numeracao monotonica, independente por equipamento.
+- `Equipment`: identifies a fleet/farm and an equipment unit.
+- `Spn`: identifies a J1939 Suspect Parameter Number.
+- `Reading`: immutable reading containing equipment, SPN, raw value, acquisition timestamp
+  (normalized to milliseconds via `floor<milliseconds>` so RAM and disk representations
+  match exactly, `D-14`), and sequence number.
+- `Timestamp`: acquisition instant, with allocation-free, `std::locale`-independent ISO 8601
+  UTC formatting and parsing (`N-05`).
+- `SequenceGenerator`: monotonic per-equipment sequence counter that throws
+  `std::overflow_error` upon reaching `UINT64_MAX` instead of wrapping to zero (`N-07`).
 
-Regras do dominio:
+Domain rules:
 
-- nao depende de Linux, MQTT, arquivo, thread ou JSON;
-- valor bruto nao recebe escala ou offset;
-- timestamp nao e recalculado depois da aquisicao;
-- identidade usa apenas `[A-Za-z0-9._-]`, por causa do topico MQTT e do JSON.
+- does not depend on Linux, MQTT, files, threads, or JSON;
+- raw values never receive scaling or offsets;
+- timestamps are never recomputed after acquisition;
+- identities allow only `[A-Za-z0-9._-]`, because of MQTT topics and JSON serialization.
 
-A restricao de alfabeto em `Equipment` resolve tres problemas de uma vez: `/` quebraria
-a hierarquia do topico, `+` e `#` transformariam a publicacao em curinga de assinatura, e
-aspas ou caractere de controle exigiriam escape em toda camada que tocasse o nome.
-Validar na fronteira do dominio dispensa escape repetido nas camadas de cima.
+Restricting the alphabet in `Equipment` solves three problems at once: `/` would break the
+topic hierarchy, `+` and `#` would turn a publish into a subscription wildcard, and quotes
+or control characters would require escaping in every layer that touches the name.
+Validating at the domain boundary eliminates repeated escaping in higher layers.
 
 ### Application
 
-`Collector` coordena o fluxo sem conhecer implementacao concreta:
+`Collector` coordinates the pipeline without knowing any concrete adapter:
 
-- recebe leituras por `ReadingSource`;
-- grava em `ReadingQueue`;
-- publica por `ReadingPublisher`;
-- so confirma a fila depois que a publicacao for confirmada.
+- receives readings from `ReadingSource`;
+- persists them into `ReadingQueue`;
+- publishes them via `ReadingPublisher`;
+- acknowledges the queue only after publication is confirmed.
 
-`Config` interpreta a linha de comando e devolve erro em vez de lancar: argumento errado e
-uso incorreto, e a resposta util e uma mensagem, nao um `std::terminate`.
+`Config` parses the command line, accumulates all validation errors at once (including
+cross-field rules such as `--password` without `--username`, port zero, empty paths, CAN
+interface names longer than `IFNAMSIZ - 1`, and invalid equipment identity, `N-09`), and
+returns an error result rather than throwing: bad CLI flags are user errors, and the
+useful response is a message, not `std::terminate`.
 
-### Adapters
+### Adapters and Specialist/Orchestrator Decomposition
 
-Ficam nas bordas:
+Adapters live at the edges and follow an explicit **orchestrator + private specialists**
+structure so each translation unit has one focused responsibility (verified by
+`ci/checks/architecture_graph.py` and documented in
+[ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md)):
 
-- `SocketCanReadingSource` -- socket `AF_CAN`/`CAN_RAW`, nao bloqueante;
-- `SimulatedReadingSource` -- quadros fixos, deterministica nos testes;
-- `JournalReadingQueue` -- arquivo append-only com CRC e compactacao;
-- `MqttReadingPublisher` -- MQTT 3.1.1 QoS 1 sobre TCP, com keep-alive por PINGREQ;
-- `platform` -- log para journald, tratamento de sinais, CRC32.
+- **Acquisition (`acquisition/`):**
+  - `SocketCanReadingSource` (orchestrator) -- coordinates non-blocking acquisition,
+    decoded/ignored batch budgets (`N-03`), optional `source_address_filter`, and sequence
+    assignment;
+  - `src/acquisition/socketcan_io.hpp/.cpp` (private specialist) -- encapsulates Linux
+    SocketCAN kernel plumbing (`AF_CAN`/`CAN_RAW`, `CAN_RAW_FILTER`, `SO_TIMESTAMPNS`,
+    `recvmsg()` + `SCM_TIMESTAMPNS` frame extraction, `N-02`/`N-03`/`N-09`);
+  - `j1939.hpp/.cpp` (public pure specialist) -- stateless 29-bit CAN ID to PGN and SPN
+    field decoding;
+  - `SimulatedReadingSource` -- fixed deterministic frames for tests and hardware-free
+    demos.
+- **Durable queue (`queue/`):**
+  - `JournalReadingQueue` (orchestrator) -- manages the in-memory `pending_` queue,
+    per-equipment `last_sequences_` watermark map (`D-01`), replay loop, and compaction
+    policy;
+  - `src/queue/journal_format.hpp/.cpp` (private specialist) -- encodes and decodes `P`,
+    `A`, and `S` lines with CRC-32 framing and the 8192-byte line-length bound (`N-06`);
+  - `src/queue/journal_file.hpp/.cpp` (private specialist) -- provides low-level POSIX
+    durability primitives: exclusive `.lock` sidecar via `flock(LOCK_EX | LOCK_NB)`
+    (`D-09`), complete `write_all` with `EINTR` retry, file/directory `fsync`, tail
+    truncation, and exception-safe atomic replacement (`atomic_replace_journal`).
+- **MQTT uplink (`uplink/`):**
+  - `MqttReadingPublisher` (orchestrator) -- owns MQTT 3.1.1 QoS 1 session state,
+    lazy connect/reconnect, packet identifiers, bounded `disconnect()` (`N-09`), and
+    `PINGREQ` keep-alive;
+  - `mqtt_codec.hpp/.cpp` (public pure specialist) -- byte-level MQTT 3.1.1 packet
+    encoding and decoding with strict fixed-header flag validation (`N-09`);
+  - `src/uplink/tcp_transport.hpp/.cpp` (private specialist) -- bounded non-blocking POSIX
+    TCP connection (`getaddrinfo` with numeric-IP fast path, per-candidate deadline budget
+    sharing `N-04`, monotonic `poll` deadlines) and bounded stream I/O with a 16-byte
+    incoming packet cap (`N-01`);
+  - `src/uplink/reconnect_backoff.hpp/.cpp` (private specialist) -- exponential reconnect
+    backoff with deterministic xorshift64 jitter (`N-08`).
+- **Platform (`platform/`):**
+  - journald-formatted stderr logging (`logging.hpp/.cpp`), async-signal-safe shutdown
+    handling (`signal_handling.hpp/.cpp`), compile-time CRC-32 (`crc32.hpp/.cpp`), strict
+    integer/hex scanning (`number_scanning.hpp/.cpp`), and shared POSIX errno helpers
+    (`posix_error.hpp`: `is_would_block`, `format_posix_error`).
 
-## Fluxo Esperado
+## Expected Flow
 
 ```mermaid
 sequenceDiagram
@@ -84,125 +130,140 @@ sequenceDiagram
 
   Source->>App: Reading
   App->>Queue: push(reading)
-  Note over Queue: grava + fsync antes de aceitar
+  Note over Queue: write + fsync before accepting
   App->>Queue: peek()
-  Queue-->>App: Reading pendente
+  Queue-->>App: pending Reading
   App->>Pub: publish(reading)
   Pub->>Broker: PUBLISH QoS 1
   Broker-->>Pub: PUBACK
-  Pub-->>App: sucesso
+  Pub-->>App: success
   App->>Queue: ack(reading)
 ```
 
-Falha de publicacao **interrompe** o escoamento do ciclo em vez de pular para a proxima
-leitura. Seguir em frente entregaria fora de ordem e, com o broker fora do ar, gastaria um
-timeout de rede por leitura da fila inteira a cada ciclo. Parar na primeira falha preserva
-a ordem por equipamento e transforma queda de rede em fila que cresce.
+A publish failure **stops** draining for the current cycle instead of skipping ahead to
+the next reading. Continuing forward would deliver readings out of order and, when the
+broker is offline, burn a network timeout on every reading in the queue on every cycle.
+Stopping on the first failure preserves per-equipment ordering and turns network outages
+into a growing queue.
 
-## Decodificacao J1939
+## J1939 Decoding
 
-O identificador de 29 bits e separado assim:
+The 29-bit CAN identifier is laid out as follows:
 
 ```text
  28..26   25    24    23..16    15..8     7..0
 priority  EDP   DP   PDU Format PDU Spec  Source Address
 ```
 
-O PGN e montado como `(EDP << 17) | (DP << 16) | (PF << 8) | PS`, com uma excecao que
-engana quem le a especificacao rapido: quando `PF < 240` o quadro e enderecado (PDU1) e o
-byte `PS` e o **destino**, nao parte do PGN. Incluir o destino no PGN faria cada par de
-nos parecer um grupo de parametros diferente, e nenhuma tabela casaria.
+The PGN is assembled as `(EDP << 17) | (DP << 16) | (PF << 8) | PS`, with one exception
+that trips up hasty readers of the specification: when `PF < 240`, the frame is
+peer-to-peer (PDU1) and the `PS` byte is the **destination address**, not part of the PGN.
+Including the destination address in the PGN would make every pair of nodes look like a
+different parameter group, and no lookup table would match.
 
-PGN suportados na V1.0, todos de difusao e com SPN alinhado a byte:
+PGNs supported in V1.0, all broadcast (PDU2) with byte-aligned SPNs:
 
-| PGN | Nome | SPN extraidos |
-|-----|------|---------------|
-| 61444 | EEC1 | 513 (torque atual), 190 (rotacao, 2 bytes) |
-| 65262 | ET1 | 110 (arrefecimento), 174 (temperatura do combustivel) |
-| 65263 | EFL/P1 | 98 (nivel de oleo), 100 (pressao de oleo) |
-| 65266 | LFE | 183 (consumo, 2 bytes) |
-| 65276 | DD | 96 (nivel do tanque) |
+| PGN | Name | Extracted SPNs |
+|---|---|---|
+| 61444 | EEC1 | 513 (actual engine torque), 190 (engine speed, 2 bytes) |
+| 65262 | ET1 | 110 (coolant temperature), 174 (fuel temperature) |
+| 65263 | EFL/P1 | 98 (engine oil level), 100 (engine oil pressure) |
+| 65266 | LFE | 183 (fuel rate, 2 bytes) |
+| 65276 | DD | 96 (fuel level) |
 
-Campos multibyte sao lidos em little-endian. O byte mais significativo igual a `0xFF`
-significa "parametro nao disponivel" e `0xFE` significa "erro do sensor"; nos dois casos o
-campo e descartado em vez de virar medida. Publicar esses codigos mandaria 255 graus de
-temperatura para o broker toda vez que um sensor faltasse.
+Multibyte fields are read in little-endian order. A most significant byte equal to `0xFF`
+means "parameter not available" and `0xFE` means "sensor error"; in both cases the field
+is discarded rather than emitted as a measurement. Publishing those sentinel codes would
+report 255 degrees whenever a sensor is absent.
 
-## Fila Duravel
+## Durable Queue
 
-Arquivo de texto append-only, uma linha por operacao:
+Append-only text file, one line per operation:
 
 ```text
-P <crc32 em 8 digitos hex> <registro JSON>
+P <8-hex-digit crc32> <JSON record>
 A
+S <8-hex-digit crc32> <fleet> <equipment> <last sequence>
 ```
 
-`P` enfileira uma leitura; `A` confirma que a primeira pendente saiu. A marca de
-confirmacao nao carrega qual leitura foi confirmada porque nao precisa: o contrato da
-porta so permite confirmar a leitura devolvida por `peek()`, que e sempre a primeira.
+`P` enqueues a reading; `A` confirms that the oldest pending reading was delivered; `S`
+persists the highest sequence watermark per equipment during compaction (even when the
+queue becomes empty, `D-01`), guaranteeing that sequence numbering never moves backward
+after a restart (Invariant 5). The acknowledgement marker does not carry which reading was
+acknowledged because it does not need to: the port contract only permits acknowledging the
+reading returned by `peek()`, which is always the head of the queue.
 
-Cinco decisoes sustentam a garantia de durabilidade:
+Six decisions uphold the durability guarantee:
 
-1. **Append-only.** Gravar sempre no fim transforma "atualizar a fila" em uma escrita
-   sequencial. Uma estrutura atualizada no lugar precisaria de escrita atomica de varios
-   setores para nao ficar inconsistente numa queda; um append so pode terminar completo ou
-   truncado, e truncado e detectavel pela falta do fim de linha.
-2. **CRC por registro.** Escrita completa nao e o mesmo que escrita integra: cartao SD e
-   eMMC devolvem setor meio gravado depois de queda de energia. Sem CRC, uma linha
-   corrompida que por acaso continuasse sendo JSON valido viraria uma leitura
-   silenciosamente errada.
-3. **Recuperacao com corte.** Na abertura, o replay para na primeira linha invalida e o
-   arquivo e truncado ali. Sem o corte, o proximo append ficaria depois de uma linha
-   quebrada e toda abertura futura pararia no mesmo ponto, descartando tudo o que foi
-   gravado depois da queda.
-4. **Compactacao atomica.** Passado o limite de confirmacoes acumuladas, o arquivo e
-   reescrito so com o que esta pendente, em arquivo temporario, com `fsync` antes do
-   `rename` e `fsync` do diretorio depois. Ou o arquivo novo aparece inteiro, ou o antigo
-   continua valendo.
-5. **`fsync` do diretorio na abertura.** Um `O_CREAT` deixa a entrada nova no cache do
-   diretorio, nao em disco. Sem sincroniza-la, uma queda de energia logo apos o primeiro
-   `push` levaria junto o proprio nome do journal, e a fila perderia leituras que ja tinha
-   confirmado como duraveis -- com o arquivo gravado corretamente e invisivel. O custo e um
-   `fsync` por abertura, e nao por registro.
+1. **Append-only.** Always writing at the end (`O_APPEND`) turns "update the queue" into a
+   single sequential write. An in-place structure would need atomic multi-sector writes to
+   avoid corruption on a crash; an append can only end up complete or truncated, and
+   truncation is detectable by the missing newline.
+2. **Per-record and per-watermark CRC.** A complete write is not the same as an intact
+   write: SD cards and eMMC storage can return half-written sectors after power loss.
+   Without a CRC, a corrupted line that still happened to be valid JSON would silently turn
+   into a bogus reading.
+3. **Truncating recovery with a line-length bound (`N-06`).** On open, replay enforces an
+   8192-byte cap per line (preventing OOM on garbage without newlines), stops at the first
+   invalid line, truncates the file there, and calls `fsync` when `sync_on_write` is
+   enabled. Without truncation, the next append would land after a broken line and every
+   future open would stop at the same offset, discarding everything written after the
+   crash.
+4. **Atomic, exception-safe compaction.** Once accumulated acknowledgements cross the
+   compaction threshold, the file is rewritten with pending readings and `S` watermarks
+   into a temporary file, `fsync`ed (respecting `sync_on_write`) before `rename`, followed
+   by `fsync` of the parent directory, opening the new file descriptor *before* closing
+   the old one (`atomic_replace_journal`). Either the new file appears whole, or the old
+   one remains valid.
+5. **Directory `fsync` on open.** An `O_CREAT` leaves the new directory entry in the
+   filesystem cache, not on stable storage. Without syncing the parent directory, power
+   loss right after the first `push` could lose the journal filename itself, losing
+   readings already confirmed as durable even though the file contents were flushed. The
+   cost is one `fsync` per open, not per record.
+6. **Exclusive sidecar lock (`.lock`, `D-09`).** On open, `JournalReadingQueue` acquires
+   `flock(LOCK_EX | LOCK_NB)` on `<journal>.lock`, which survives `compact()` / `rename()`
+   and is released automatically by the kernel even on `SIGKILL`. A second instance
+   pointing at the same journal is rejected immediately, preventing silent line
+   interleaving.
 
-Consequencia aceita: `push` gravado e `ack` gravado sao pontos distintos, entao uma queda
-entre publicar e confirmar reapresenta a leitura. Isso e a entrega ao-menos-uma-vez do
-contrato -- duplicata e resolvida por sequencia no consumidor, enquanto perda nao teria
-conserto.
+Accepted consequence: persisting `push` and persisting `ack` are separate points in time,
+so a crash between publish and `ack` replays the reading. That is the at-least-once
+delivery contract -- duplicates are resolved by sequence number at the consumer, whereas
+silent loss has no recovery.
 
-### Limitacao conhecida: a fila nao tem teto
+### Known Limitation: The Queue Is Unbounded
 
-A compactacao remove as marcas de `ack` ja aplicadas, e nao as leituras pendentes. Nada no
-codigo limita o tamanho do journal, a idade do que esta nele ou a profundidade da fila:
-com o broker fora do ar, o arquivo cresce enquanto houver disco.
+Compaction removes applied `ack` markers, not pending readings. Nothing in the code limits
+journal size, record age, or queue depth: while the broker is unreachable, the file grows
+as long as disk space remains.
 
-O modo de falha e concreto. Num cartao SD de equipamento em campo, dias de broker
-inacessivel enchem o cartao; o `write` do proximo `push` falha, `JournalReadingQueue`
-lanca `std::runtime_error` -- corretamente, porque nao ha fila utilizavel sem arquivo -- e
-o processo termina. O systemd reinicia, a abertura falha de novo, e o coletor entra em
-laco de reinicio. Ou seja: o mecanismo que existe para sobreviver a queda de rede prolongada
-e o que quebra numa queda de rede prolongada.
+The failure mode is concrete. On an SD card in field equipment, days of an unreachable
+broker fill the card; the `write` inside the next `push` fails, `JournalReadingQueue`
+throws `std::runtime_error` -- rightly so, because there is no usable durable queue
+without a writable file -- and the process exits. systemd restarts it, open fails again,
+and the collector enters a restart loop. In other words, the mechanism built to survive a
+prolonged network outage is what fails during a prolonged network outage.
 
-A V1.0 nao trata isso, e a escolha e explicita: qualquer politica de teto obriga a decidir
-**o que descartar**, e essa decisao contraria o invariante 1 (leitura aceita nao some) de
-uma forma que precisa ser desenhada, e nao improvisada. As saidas plausiveis, todas com
-custo:
+V1.0 leaves this unaddressed deliberately: any bound forces a policy choice on **what to
+drop**, and that choice conflicts with Invariant 1 (accepted readings must not disappear)
+in a way that must be designed explicitly rather than improvised. Plausible options, all
+with trade-offs:
 
-- **teto por tamanho, descartando o mais antigo.** Preserva o dado recente, que costuma ser
-  o mais util, mas transforma "nada confirmado se perde" em "nada se perde ate o teto" --
-  e isso precisa aparecer no log e na documentacao, nunca em silencio;
-- **teto por tamanho, recusando leitura nova.** Mantem intacto o que ja foi aceito, ao
-  custo de parar de coletar; honesto, e provavelmente pior em campo;
-- **teto por idade.** Telemetria de semanas atras raramente vale o disco que ocupa, mas a
-  regra depende do consumidor, que ainda nao existe.
+- **Size cap, dropping the oldest entries.** Preserves recent data, which is usually the
+  most actionable, but changes "nothing confirmed is lost" into "nothing is lost up to the
+  cap" -- and that must be logged and documented explicitly, never silent;
+- **Size cap, rejecting new readings.** Keeps everything already accepted intact at the
+  cost of stopping collection; honest, and likely worse in the field;
+- **Age cap.** Telemetry from weeks ago is rarely worth its disk space, but the right
+  cutoff depends on the downstream consumer, which does not exist yet.
 
-Antes de escolher, falta medir: quanto o journal cresce por hora de coleta real, e quanto
-disco um equipamento tipico tem sobrando. Sem esses dois numeros, qualquer teto seria um
-palpite com aparencia de decisao.
+Before choosing, we need measurements: how fast the journal grows per hour of real
+collection, and how much spare disk typical hardware has. Without those two numbers, any
+cap would be a guess dressed up as a decision.
 
-## Contrato MQTT
+## MQTT Contract
 
-Topico:
+Topic:
 
 ```text
 dauer/{fleet}/{equipment}
@@ -219,58 +280,60 @@ Payload:
 }
 ```
 
-A identidade fica so no topico, e nao no corpo: repeti-la criaria duas fontes de verdade
-que podem divergir. QoS 1 e o unico nivel coerente com o resto do desenho -- QoS 0 nao
-confirma nada, e sem confirmacao o `ack` da fila nao teria em que se basear; QoS 2
-acrescentaria duas viagens de rede para eliminar duplicata que a sequencia ja resolve.
-`RETAIN` fica desligado: em telemetria, mensagem retida vira dado velho servido como se
-fosse atual.
+Identity lives only in the topic, never in the body: repeating it would create two sources
+of truth that can diverge. QoS 1 is the only level coherent with the rest of the design --
+QoS 0 confirms nothing, leaving queue `ack` with no basis; QoS 2 would add two network
+round-trips to eliminate duplicates that sequence numbers already handle. `RETAIN` is off:
+in telemetry, retained messages turn stale data into something served as current.
 
-### Keep-alive
+### Keep-Alive
 
-O CONNECT anuncia um prazo de keep-alive ao broker (padrao 60 s), e a secao 3.1.2.10 da
-especificacao obriga o *cliente* a mandar um PINGREQ dentro dele: passado uma vez e meia o
-prazo sem trafego, o broker derruba a conexao por conta propria.
+CONNECT advertises a keep-alive interval to the broker (default 60 s), and section
+3.1.2.10 of the MQTT 3.1.1 specification requires the *client* to send a PINGREQ within
+that interval: after 1.5x the interval with no traffic, the broker drops the connection on
+its own.
 
-Um coletor cuja unica fonte de trafego e a publicacao cai exatamente nessa situacao quando
-o barramento emudece -- maquina desligada, chave fora. A maquina religando encontraria a
-conexao ja morta, gastando uma reconexao e um aviso de "uplink indisponivel" que nao
-descrevem falha nenhuma.
+A collector whose only traffic is published readings hits that exact condition whenever
+the bus goes quiet -- engine off, ignition off. When the machine starts up again, the
+connection would already be dead, triggering a reconnect and an "uplink unavailable"
+warning that describes no real fault.
 
-Por isso o laco principal chama `keep_alive()` nos ciclos ociosos, e o publicador manda o
-PINGREQ na **metade** do prazo anunciado: o ping precisa chegar antes de o broker desistir,
-e a folga cobre a viagem de rede e um ciclo atrasado. A resposta e conferida com
-`is_pingresp`, e nao apenas aguardada -- um broker que devolvesse outro pacote deixaria um
-byte orfao no fluxo, e o proximo PUBACK seria lido deslocado.
+Therefore the main loop calls `keep_alive()` during idle cycles, and the publisher sends
+`PINGREQ` at **half** the advertised interval (computed in milliseconds, `N-09`): the ping
+must arrive before the broker gives up, and the margin covers network latency and a
+delayed cycle. The response is validated with `is_pingresp` rather than blindly consumed --
+a broker sending an unexpected packet would leave orphan bytes in the stream and misalign
+the next PUBACK.
 
-`keep_alive()` nunca abre conexao: sem nada a publicar, sustentar um canal que nenhuma
-leitura espera so gastaria rede. Quem conecta e `publish`.
+`keep_alive()` never opens a connection: with nothing to publish, keeping a socket alive
+when no reading is waiting only wastes network traffic. `publish` is what connects.
 
-## Invariantes
+## Invariants
 
-1. Leitura aceita nao pode sumir silenciosamente.
-2. Fila duravel e a fonte de verdade do que ainda falta publicar.
-3. `ack` da fila so acontece depois de confirmacao de publicacao.
-4. Broker offline aumenta fila, nao derruba o processo.
-5. Sequencia por equipamento nunca retrocede, nem depois de reinicio.
-6. Build e testes devem funcionar por terminal.
+1. An accepted reading must never disappear silently.
+2. The durable queue is the source of truth for what remains to be published.
+3. Queue `ack` happens only after publication is confirmed.
+4. An offline broker grows the queue and does not crash the process.
+5. Per-equipment sequence numbers never move backward, even across restarts.
+6. Builds and tests must run cleanly from the terminal.
 
-O invariante 5 depende de um passo facil de esquecer: ao abrir a fila duravel, as leituras
-recuperadas passam pelo `SequenceGenerator` antes de qualquer leitura nova ser aceita. Sem
-isso, o processo reiniciado emitiria sequencia 1 de novo, e o consumidor descartaria dado
-novo achando que era repeticao -- perda causada justamente pelo mecanismo que existe para
-evitar perda.
+Invariant 5 relies on two coordinated mechanisms: `JournalReadingQueue` persists the
+highest sequence watermark per equipment (`S` lines, `D-01`) during compaction even when
+the queue drains to empty, and `restore_sequences` feeds `queue.last_sequences()` into
+`SequenceGenerator` before any new reading is accepted. Without that, a process restarted
+with an empty queue would emit sequence 1 again, and the consumer would discard fresh data
+as duplicates -- data loss caused by the very mechanism built to prevent it.
 
-## Proxima Direcao
+## Next Direction
 
-Fechada a V1.0, a ordem util e:
+With V1.0 complete, the highest-value order of work is:
 
-1. **teto para o journal**, com a medicao que a decisao exige (ver a limitacao conhecida
-   acima). Vem primeiro porque e a unica lacuna que derruba o coletor em campo, e nao uma
-   funcionalidade a mais;
-2. consumidor MQTT em Go, que exercita o contrato do outro lado e cobre a area de
-   backend/distribuidos;
-3. varios equipamentos por processo, com uma fila por identidade;
-4. metricas e observabilidade -- profundidade da fila e tamanho do journal sao as duas
-   primeiras a valer a pena, justamente por causa de (1);
-5. DauerSim como fonte de quadros mais realista.
+1. **A journal cap**, backed by the field measurements needed to justify it (see the known
+   limitation above). This comes first because it is the only gap that can bring down the
+   collector in the field, not just an extra feature;
+2. a Go MQTT consumer, exercising the contract from the receiving side and covering
+   backend/distributed-systems concerns;
+3. multiple equipments per process, with one queue per identity;
+4. metrics and observability -- queue depth and journal size are the first two worth
+   exposing, directly supporting (1);
+5. DauerSim as a more realistic CAN/J1939 frame source.

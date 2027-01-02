@@ -1,15 +1,15 @@
 CompileFlags:
   CompilationDatabase: build/debug
-  # Nenhum caminho de maquina aqui. A versao anterior fixava --gcc-install-dir para o GCC 15
-  # de um Debian especifico; em qualquer outra maquina o caminho nao existia e o clangd
-  # perdia a biblioteca padrao inteira (docs/engenharia/01-diagnostico.md, E-01).
+  # No machine-specific paths here. A previous version pinned --gcc-install-dir to GCC 15
+  # on one Debian host; on any other machine the path did not exist and clangd lost the
+  # entire standard library (docs/engineering/01-diagnostics.md, E-01).
   #
-  # O alinhamento com o compilador real agora vem de quem inicia o clangd, com
+  # Alignment with the real compiler comes from the clangd launcher via:
   #
   #     --query-driver=/usr/bin/g++*,/usr/bin/c++,/usr/bin/clang++*
   #
-  # que faz o clangd perguntar ao proprio g++ do compile_commands.json onde estao os headers
-  # da stdlib. No VS Code isso vai em `clangd.arguments` (docs/engenharia/06-ambiente.md).
+  # which asks the g++ recorded in compile_commands.json where the stdlib headers live. In
+  # VS Code this is set via `clangd.arguments` (docs/engineering/06-environment.md).
   Remove:
     [
       -Wduplicated-branches,
@@ -20,13 +20,12 @@ CompileFlags:
 Index:
   Background: Build
 Diagnostics:
-  # Esta lista espelha o Checks do .clang-tidy de proposito: o editor deve acusar
-  # exatamente o que o portao `tidy` reprova. Divergir aqui produz o pior dos casos,
-  # que e a CI reprovar algo que o editor jurava estar limpo.
+  # This list intentionally mirrors Checks in .clang-tidy so the editor reports the exact
+  # same diagnostics as the `tidy` CI gate.
   #
-  # Unica assimetria: portability-avoid-pragma-once fica desligado so no .clang-tidy. O
-  # clangd nao conhece o custo desse check e ja o descarta pelo FastCheckFilter padrao;
-  # cita-lo aqui apenas produziria aviso de configuracao.
+  # Single asymmetry: portability-avoid-pragma-once is disabled only in .clang-tidy. clangd
+  # already drops it via its default FastCheckFilter and naming it here would emit a config
+  # warning.
   ClangTidy:
     Add:
       [

@@ -1,0 +1,258 @@
+name: Release
+
+# Continuous delivery (CD) pipeline. Produces reproducible .deb and .tar.gz packages for
+# amd64 and arm64 (Raspberry Pi Zero 2 W) using the exact image and scripts from `ci/`.
+#
+# Triggers:
+#   - SemVer tag (`v1.0.0`, `v1.1.0-rc.1`): verifies the commit is on `main`, runs the full
+#     verification matrix, packages artifacts, smoke-tests them, checks SHA256SUMS, and
+#     publishes a GitHub Release.
+#   - `workflow_dispatch`: safe dry run (`publish_release=false` by default) that builds
+#     and verifies artifacts without publishing a release.
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Candidate version without v prefix (e.g. 1.0.0-rc.1); empty uses CMakeLists.txt"
+        required: false
+        type: string
+        default: ""
+      publish_release:
+        description: "Publish a GitHub Release in addition to uploading artifacts"
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: validate version and origin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      publish: ${{ steps.meta.outputs.publish }}
+      source_date_epoch: ${{ steps.meta.outputs.source_date_epoch }}
+      commit: ${{ steps.meta.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate tag, SemVer, and ancestry on main
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish_release }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          semver_re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            tag="$REF_NAME"
+            version="${tag#v}"
+            [[ "$tag" == v* && "$version" =~ $semver_re ]] || {
+              printf 'Invalid tag (expected SemVer vX.Y.Z[-pre]): %s\n' "$tag" >&2
+              exit 1
+            }
+            git fetch --no-tags origin main:refs/remotes/origin/main
+            git merge-base --is-ancestor HEAD refs/remotes/origin/main || {
+              printf 'Commit for tag %s is not in main history\n' "$tag" >&2
+              exit 1
+            }
+            publish="true"
+          else
+            if [[ -n "$INPUT_VERSION" ]]; then
+              version="${INPUT_VERSION#v}"
+            else
+              base_version="$(awk '/^[[:space:]]*VERSION[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+/ { print $2; exit }' CMakeLists.txt)"
+              short_sha="$(git rev-parse --short=7 HEAD)"
+              version="${base_version}-rc.${short_sha}"
+            fi
+            [[ "$version" =~ $semver_re ]] || {
+              printf 'Invalid version (expected X.Y.Z[-pre]): %s\n' "$version" >&2
+              exit 1
+            }
+            tag="v${version}"
+            if [[ "$INPUT_PUBLISH" == "true" ]]; then
+              publish="true"
+            else
+              publish="false"
+            fi
+          fi
+
+          prerelease="false"
+          if [[ "$version" == *-* ]]; then
+            prerelease="true"
+          fi
+          source_date_epoch="$(git show -s --format=%ct HEAD)"
+
+          {
+            printf 'version=%s\n' "$version"
+            printf 'tag=%s\n' "$tag"
+            printf 'prerelease=%s\n' "$prerelease"
+            printf 'publish=%s\n' "$publish"
+            printf 'source_date_epoch=%s\n' "$source_date_epoch"
+            printf 'commit=%s\n' "$COMMIT_SHA"
+          } >>"$GITHUB_OUTPUT"
+
+  image:
+    name: image ${{ matrix.arch }}
+    needs: validate
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-image
+
+  verify:
+    name: verify ${{ matrix.name }}
+    needs: [validate, image]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: static, job: static, runner: ubuntu-24.04, timeout: 20 }
+          - { name: gcc debug, job: gcc-debug, runner: ubuntu-24.04, timeout: 20 }
+          - { name: clang debug, job: clang-debug, runner: ubuntu-24.04, timeout: 20 }
+          - { name: gcc debug arm64, job: gcc-debug, runner: ubuntu-24.04-arm, timeout: 30 }
+          - { name: asan + ubsan, job: asan, runner: ubuntu-24.04, timeout: 20 }
+          - { name: hardened, job: hardened, runner: ubuntu-24.04, timeout: 20 }
+          - { name: valgrind, job: valgrind, runner: ubuntu-24.04, timeout: 30 }
+          - { name: coverage, job: coverage, runner: ubuntu-24.04, timeout: 20 }
+          - { name: mqtt contract, job: mqtt, runner: ubuntu-24.04, timeout: 20 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-image
+      - name: ci/run-local.sh ${{ matrix.job }}
+        run: ci/run-local.sh "${JOB}"
+        env:
+          JOB: ${{ matrix.job }}
+          CI_IMAGE: dauercollect-ci:actions
+          CI_SKIP_IMAGE_BUILD: "1"
+
+  package:
+    name: package ${{ matrix.arch }}
+    needs: [validate, image, verify]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/ci-image
+      - name: Package and smoke-test artifacts (${{ matrix.arch }})
+        run: ci/run-local.sh package
+        env:
+          CI_IMAGE: dauercollect-ci:actions
+          CI_SKIP_IMAGE_BUILD: "1"
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_COMMIT: ${{ needs.validate.outputs.commit }}
+          SOURCE_DATE_EPOCH: ${{ needs.validate.outputs.source_date_epoch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist-${{ matrix.arch }}
+          path: build/ci-out/package/dist
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: publish release
+    needs: [validate, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download amd64 and arm64 artifacts
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: release-dist-*
+          path: release-assets
+          merge-multiple: true
+      - name: Consolidate and verify SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd release-assets
+          cat SHA256SUMS-amd64.txt SHA256SUMS-arm64.txt | sort -k2 >SHA256SUMS
+          rm -f SHA256SUMS-amd64.txt SHA256SUMS-arm64.txt
+          sha256sum -c SHA256SUMS
+          ls -lh
+      - name: Upload consolidated bundle as workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dauercollect-release-${{ needs.validate.outputs.version }}
+          path: release-assets
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release
+        if: needs.validate.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            printf 'Release %s already exists; aborting to avoid overwriting a published release.\n' "$TAG" >&2
+            exit 1
+          fi
+
+          args=(
+            release create "$TAG"
+            --title "DauerCollect ${TAG}"
+            --generate-notes
+          )
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            args+=(--verify-tag)
+          else
+            args+=(--target "$COMMIT")
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+
+          gh "${args[@]}" release-assets/*

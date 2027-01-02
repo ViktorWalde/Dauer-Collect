@@ -1,5 +1,13 @@
 #pragma once
 
+/// Responsibility: Coordinate each collection cycle across the acquisition, queue, and
+/// uplink ports, enforcing persist-before-publish, ack-after-publish, and stop-on-failure
+/// ordering invariants.
+/// Role: coordinator
+/// Orchestrated by: apps/dauercollect
+/// Criticality: data, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Application
+
 #include "dauercollect/acquisition/reading_source.hpp"
 #include "dauercollect/queue/reading_queue.hpp"
 #include "dauercollect/uplink/reading_publisher.hpp"
@@ -8,57 +16,56 @@
 
 namespace dauercollect::app {
 
-/// Resultado de um ciclo do coletor, para log e decisao de ritmo.
+/// Summary of one collector cycle, used for logging and pacing decisions.
 struct CycleReport final {
-  /// Leituras tiradas da fonte e aceitas na fila neste ciclo.
+  /// Readings drained from the source and accepted into the queue in this cycle.
   std::size_t collected{0};
 
-  /// Leituras publicadas e confirmadas na fila neste ciclo.
+  /// Readings published and acknowledged in the queue in this cycle.
   std::size_t published{0};
 
-  /// A publicacao parou por falha do uplink (broker fora do ar, rede caida).
+  /// True when flushing stopped due to an uplink failure (broker offline or network down).
   bool uplink_failed{false};
 
-  /// Leituras ainda pendentes na fila ao fim do ciclo.
+  /// Readings still pending in the queue at the end of the cycle.
   std::size_t backlog{0};
 };
 
-/// Caso de uso central: mover leituras da fonte para o broker sem perder nenhuma.
+/// Core use case: move readings from source to broker without losing any accepted reading.
 ///
-/// Nao conhece CAN, arquivo nem MQTT -- apenas as tres portas. E o que permite testar a
-/// regra de negocio inteira com implementacoes em memoria, incluindo o caso que importa
-/// (broker fora do ar), sem subir broker nem interface de rede.
+/// Knows nothing about CAN, files, or MQTT -- only the three ports. This enables testing the
+/// entire business workflow with in-memory implementations, including the primary failure
+/// mode (offline broker), without running a broker or network interface.
 ///
-/// A ordem das operacoes e a regra, nao detalhe de implementacao:
+/// The ordering of operations is the invariant, not an implementation detail:
 ///
-/// 1. a leitura entra na fila **antes** de qualquer tentativa de publicacao;
-/// 2. `ack` so acontece **depois** de a publicacao ser confirmada;
-/// 3. falha de publicacao **interrompe** o escoamento do ciclo.
+/// 1. a reading enters the queue **before** any publication attempt;
+/// 2. `ack` happens only **after** publication is confirmed;
+/// 3. publication failure **halts** flushing for the remainder of the cycle.
 ///
-/// O passo 3 e o menos obvio. Seguir tentando as proximas leituras depois de uma falha
-/// entregaria fora de ordem e, com o broker fora do ar, gastaria uma tentativa por
-/// leitura da fila inteira a cada ciclo. Parar na primeira falha preserva a ordem por
-/// equipamento e transforma queda de rede em fila que cresce, que e o comportamento
-/// documentado.
+/// Step 3 is the least obvious. Continuing to publish subsequent readings after a failure
+/// would deliver out of order and, with an offline broker, waste a connection attempt on
+/// every queued reading every cycle. Stopping on the first failure preserves per-equipment
+/// ordering and turns network outages into bounded queue growth, which is the documented
+/// behavior.
 class Collector final {
 public:
   Collector(acquisition::ReadingSource& source, queue::ReadingQueue& queue,
             uplink::ReadingPublisher& publisher) noexcept;
 
-  /// Drena a fonte ate ela nao ter mais leitura disponivel agora.
+  /// Drains the source until no more readings are available right now.
   ///
-  /// `max_readings` limita quantas leituras um unico ciclo aceita. Sem esse teto, uma
-  /// fonte sempre pronta (rajada de CAN, ou replay) prenderia o ciclo indefinidamente e
-  /// o coletor nunca chegaria a publicar.
+  /// `max_readings` caps how many readings a single cycle accepts. Without this bound, an
+  /// always-ready source (CAN burst or replay) would starve publication indefinitely.
   auto collect(std::size_t max_readings) -> std::size_t;
 
-  /// Publica pendentes em ordem, confirmando cada uma so apos o sucesso.
+  /// Publishes pending readings in FIFO order, acknowledging each only after confirmation.
   ///
-  /// Para na primeira falha e devolve `false` em `uplink_failed`. `max_readings` evita
-  /// que um backlog grande monopolize o ciclo depois que a rede volta.
+  /// Stops on the first failure and sets `uplink_failed = true`. `max_readings` prevents a
+  /// large recovered backlog from monopolizing the cycle once connectivity returns.
   auto flush(std::size_t max_readings) -> CycleReport;
 
-  /// Um ciclo completo: coletar e depois escoar.
+  /// Executes one full cycle: collect, then flush.
   auto run_cycle(std::size_t max_readings) -> CycleReport;
 
 private:

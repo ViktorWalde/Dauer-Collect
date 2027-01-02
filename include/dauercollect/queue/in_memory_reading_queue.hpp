@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Provide an in-memory FIFO implementation of `ReadingQueue` for
+/// deterministic unit testing and diskless bench execution.
+/// Role: specialist
+/// Orchestrated by: app/collector, tests
+/// Criticality: data [provisional]
+/// Documented in: docs/engineering/08-responsibilities.md, section 2.5
+
 #include "dauercollect/domain/reading.hpp"
 #include "dauercollect/queue/reading_queue.hpp"
 
@@ -9,14 +16,14 @@
 
 namespace dauercollect::queue {
 
-/// Fila de leituras em memoria, sem persistencia.
+/// In-memory reading queue with no persistence.
 ///
-/// Existe por dois motivos, e nenhum deles e ser a fila de producao: da aos testes das
-/// camadas de cima uma implementacao real da porta (em vez de um duble que so finge
-/// concordar com o contrato), e permite rodar o coletor sem disco, util em bancada.
+/// Exists for two reasons, neither of which is production use: it gives tests of higher
+/// layers a real implementation of the port (rather than a stub that only pretends to follow
+/// the contract), and it enables running the collector without disk during bench work.
 ///
-/// Reiniciar o processo perde tudo o que estiver aqui. Quem precisa da garantia de nao
-/// perder leitura aceita usa `JournalReadingQueue`.
+/// Restarting the process loses everything stored here. Callers that require the guarantee
+/// of never losing an accepted reading must use `JournalReadingQueue`.
 class InMemoryReadingQueue final : public ReadingQueue {
 public:
   auto push(domain::Reading reading) -> void override;

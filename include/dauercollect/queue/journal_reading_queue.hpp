@@ -1,69 +1,79 @@
 #pragma once
 
+/// Responsibility: Orchestrate the durable append-only reading queue by coordinating
+/// wire-format encoding/decoding (`journal_format`) and POSIX durability primitives
+/// (`journal_file`).
+/// Role: orchestrator
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: data, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Durable Queue
+
+#include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/reading.hpp"
 #include "dauercollect/queue/reading_queue.hpp"
 
 #include <cstddef>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string_view>
 #include <vector>
 
 namespace dauercollect::queue {
 
-/// Fila duravel em arquivo append-only, a fonte de verdade do que falta publicar.
+/// Durable append-only file queue, serving as the source of truth for unacknowledged
+/// readings.
 ///
-/// Desenho, e o porque de cada parte:
+/// Design rationale:
 ///
-/// - **Append-only.** Gravar sempre no fim transforma "atualizar a fila" em uma unica
-///   escrita sequencial. Uma estrutura atualizada no lugar precisaria de escrita atomica
-///   de varios setores para nao deixar a fila inconsistente numa queda de energia; um
-///   append so pode terminar completo ou truncado, e truncado e detectavel.
-/// - **CRC por registro.** Escrita completa nao e a mesma coisa que escrita integra:
-///   cartao SD e eMMC devolvem setor meio gravado depois de queda de energia. O CRC
-///   separa "linha valida" de "linha que voltou diferente".
-/// - **`ack` como marca separada.** Remover a leitura publicada exigiria reescrever o
-///   arquivo a cada confirmacao. Uma marca de uma linha diz "a primeira pendente saiu",
-///   e o custo de reescrever fica adiado para a compactacao.
-/// - **Compactacao atomica.** O arquivo cresce com as marcas de `ack`; alem de um limite,
-///   ele e reescrito so com o que esta pendente, em arquivo temporario, seguido de
-///   `rename`. Ou o arquivo novo aparece inteiro, ou o antigo continua valendo.
+/// - **Append-only.** Always writing at the end turns queue updates into a single sequential
+///   write. In-place structures would need multi-sector atomic writes to stay consistent
+///   across power loss; an append can only finish completely or be truncated, and truncation
+///   is detectable.
+/// - **Per-record CRC.** A complete write is not the same as an intact write: SD cards and
+///   eMMC flash can return partially written sectors after power loss. The CRC separates a
+///   valid line from one that came back altered.
+/// - **Separate `ack` marker.** Removing a published reading in place would require
+///   rewriting the file on every acknowledgement. A single-line marker records that the head
+///   was delivered, deferring rewrite cost until compaction.
+/// - **Atomic compaction.** The file grows as `ack` markers accumulate; past a threshold, it
+///   is rewritten with only pending readings and sequence watermarks to a temporary file
+///   followed by `rename`. Either the new file appears whole, or the old one remains valid.
 ///
-/// Consequencia aceita: `push` confirmado e `ack` gravado sao pontos distintos, entao
-/// uma queda entre publicar e confirmar reapresenta a leitura. Isso e a entrega
-/// ao-menos-uma-vez do contrato -- duplicata e resolvida por sequencia no consumidor,
-/// enquanto perda nao teria conserto.
+/// Accepted consequence: confirmed `push` and persisted `ack` are distinct points, so a
+/// crash between publish and ack replays the reading. That is the at-least-once delivery
+/// contract -- duplicates are deduplicated by sequence on the consumer, whereas data loss
+/// has no recovery.
 class JournalReadingQueue final : public ReadingQueue {
 public:
   struct Options final {
-    /// Arquivo do journal. O arquivo e criado se faltar, mas o diretorio precisa existir
-    /// **e ser legivel pelo processo**: com `sync_on_write`, a abertura sincroniza o
-    /// diretorio para que o proprio nome do arquivo sobreviva a queda de energia, e isso
-    /// exige abri-lo. Um diretorio so com escrita (modo `0300`) permitiria criar o journal
-    /// e nao permitiria essa garantia, entao a abertura falha em vez de seguir com uma
-    /// durabilidade menor do que a prometida.
+    /// Journal file path. The file is created if missing, but the parent directory must
+    /// exist **and be readable by the process**: with `sync_on_write`, opening syncs the
+    /// directory so the filename itself survives power loss, which requires opening the
+    /// directory. A write-only directory (mode `0300`) would allow creating the file without
+    /// guaranteeing directory durability, so opening fails rather than silently degrading.
     std::filesystem::path path;
 
-    /// Quantas marcas de `ack` acumuladas disparam a compactacao.
+    /// Number of accumulated `ack` markers that triggers compaction.
     ///
-    /// Baixo demais gasta reescrita a toda hora; alto demais deixa o arquivo crescer sem
-    /// necessidade. O padrao vale alguns segundos de telemetria, nao horas.
+    /// Too low wastes writes constantly; too high lets the file grow unnecessarily. The
+    /// default spans a few seconds of telemetry, not hours.
     std::size_t compaction_threshold{1024};
 
-    /// `fsync` a cada registro.
+    /// Call `fsync` after every record.
     ///
-    /// Ligado por padrao, e o que faz "aceitou a leitura" significar "sobrevive a queda
-    /// de energia", nao apenas "chegou no cache do sistema". Desligar troca essa garantia
-    /// por vazao e so faz sentido em bancada.
+    /// Enabled by default, making "reading accepted" mean "survives power loss" rather than
+    /// merely "reached the OS page cache". Disabling trades durability for throughput and
+    /// only makes sense on a test bench.
     bool sync_on_write{true};
   };
 
-  /// Abre (ou cria) o journal e reconstroi a fila pendente a partir do disco.
+  /// Opens (or creates) the journal and reconstructs the pending queue from disk.
   ///
-  /// Lanca `std::runtime_error` se o arquivo nao puder ser aberto ou lido: nao ha fila
-  /// utilizavel sem ele, e seguir em memoria escondendo a falha violaria a promessa de
-  /// durabilidade justo quando ela importa.
+  /// Throws `std::runtime_error` if the file cannot be opened or read: there is no usable
+  /// queue without it, and falling back to RAM while hiding the error would violate the
+  /// durability promise precisely when it matters.
   explicit JournalReadingQueue(Options options);
 
   JournalReadingQueue(const JournalReadingQueue&) = delete;
@@ -77,34 +87,45 @@ public:
   auto ack(const domain::Reading& reading) -> void override;
   [[nodiscard]] auto depth() const noexcept -> std::size_t override;
 
-  /// Leituras recuperadas do disco na abertura, na ordem em que serao republicadas.
+  /// Readings recovered from disk on open, in the order they will be republished.
   ///
-  /// Serve para realimentar o numerador de sequencia antes de aceitar leitura nova: sem
-  /// isso, o processo reiniciado recomecaria a numeracao e o consumidor descartaria
-  /// leitura nova achando que e repeticao.
+  /// Used to inspect recovered pending backlog. To re-seed the sequence generator even when
+  /// the queue was completely drained (D-01), use `last_sequences()`.
   [[nodiscard]] auto recovered() const -> std::vector<domain::Reading>;
 
-  /// Bytes descartados na abertura por CRC invalido, formato invalido ou truncamento.
+  /// Highest sequence observed per equipment, preserved even after compacting an empty
+  /// queue.
   ///
-  /// A medida e em **bytes**, e nao em registros, porque o que se corta e o rabo do
-  /// arquivo a partir da primeira linha que nao passou: uma escrita interrompida deixa
-  /// meia linha, que nao e um registro inteiro, e contar "registros" obrigaria a inventar
-  /// um numero para um pedaco que nunca chegou a ser um.
+  /// Resolves D-01: keeping watermarks independent of pending readings prevents sequences
+  /// from resetting to 1 after restarting with an empty queue.
+  [[nodiscard]] auto last_sequences() const
+      -> const std::map<domain::Equipment, domain::Reading::Sequence>&;
+
+  /// Bytes discarded on open due to invalid CRC, malformed format, or truncation.
   ///
-  /// Numero maior que zero significa queda no meio de uma escrita ou corrupcao real, e e
-  /// exatamente o tipo de evento que precisa aparecer no log em vez de ser absorvido.
+  /// Measured in **bytes** rather than records because recovery truncates the file tail from
+  /// the first invalid line onward: an interrupted write leaves a partial line that is not a
+  /// complete record, and counting "records" would invent a count for a fragment that never
+  /// was one.
+  ///
+  /// Any non-zero value means a crash occurred mid-write or real corruption happened, which
+  /// must be surfaced in logs instead of silently absorbed.
   [[nodiscard]] auto discarded_on_open() const noexcept -> std::size_t;
 
 private:
-  /// `const` porque nao altera o estado do objeto: o que muda e o arquivo do outro lado
-  /// do descritor. Marcar como nao-const sugeriria que a fila em memoria mudou junto.
+  /// `const` because it does not mutate in-memory object state; only the file behind the
+  /// descriptor changes. Marking it non-const would imply the in-memory queue changed too.
   auto append_line(char marker, std::string_view payload) const -> void;
+  auto record_sequence(const domain::Equipment& equipment, domain::Reading::Sequence sequence)
+      -> void;
   auto replay() -> void;
   auto compact() -> void;
 
   Options options_;
+  int lock_descriptor_{-1};
   int descriptor_{-1};
   std::deque<domain::Reading> pending_;
+  std::map<domain::Equipment, domain::Reading::Sequence> last_sequences_;
   std::size_t acks_since_compaction_{0};
   std::size_t discarded_on_open_{0};
 };

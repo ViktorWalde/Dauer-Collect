@@ -11,21 +11,21 @@
 
 namespace dauercollect::testing {
 
-/// Harness de teste minimo, sem dependencia externa, usado pelos alvos de CTest.
+/// Minimal zero-dependency test harness used by CTest targets.
 ///
-/// Tres decisoes deliberadas:
-/// - nenhuma falha interrompe a execucao: todos os casos rodam e o relatorio final lista
-///   tudo de uma vez, em vez de revelar um problema por compilacao;
-/// - o processo termina por `return` do `main`, nunca por `std::exit`, para que
-///   destrutores rodem e o preset com sanitizers analise um encerramento normal;
-/// - toda falha carrega arquivo e linha via `std::source_location`, entao a mensagem
-///   descreve a regra violada e nao precisa repetir onde ela mora.
+/// Three deliberate design choices:
+/// - failures never abort execution: every test case runs so the final summary reports all
+///   failures at once instead of one per compile-test cycle;
+/// - the process terminates via normal `return` from `main`, never `std::exit`, so
+///   destructors run and sanitizer presets inspect a clean shutdown;
+/// - every failure captures file and line via `std::source_location`, so messages describe
+///   the violated rule without repeating where it lives.
 class TestRunner final {
 public:
-  /// Executa um caso nomeado, passando o proprio runner ao corpo.
+  /// Runs a named test case, passing this runner to `body`.
   ///
-  /// Excecao que escape do corpo vira falha deste caso, nunca aborto do processo: um
-  /// teste quebrado nao pode esconder o resultado dos demais.
+  /// Any escaping exception becomes a failure for this case rather than aborting the
+  /// process: one broken test must not hide results from the remaining cases.
   template <typename Callable>
   auto run(std::string_view name, Callable&& body,
            std::source_location where = std::source_location::current()) -> void {
@@ -35,15 +35,15 @@ public:
     try {
       std::forward<Callable>(body)(*this);
     } catch (const std::exception& error) {
-      fail(std::string{"excecao inesperada: "} + error.what(), where);
+      fail(std::string{"unexpected exception: "} + error.what(), where);
     } catch (...) {
-      fail("excecao inesperada de tipo desconhecido", where);
+      fail("unexpected exception of unknown type", where);
     }
 
     current_case_ = {};
   }
 
-  /// Verifica uma condicao. `message` descreve a regra que deveria valer.
+  /// Asserts a condition. `message` describes the invariant that should hold.
   auto expect(bool condition, std::string_view message,
               std::source_location where = std::source_location::current()) -> void {
     ++checks_;
@@ -53,10 +53,10 @@ public:
     }
   }
 
-  /// Verifica que `body` lanca `Exception`. Falha se nao lancar nada ou lancar outro tipo.
+  /// Asserts that `body` throws `Exception`. Fails if nothing or a different type is thrown.
   ///
-  /// Distinguir os dois casos importa: "nao validou" e "validou e lancou o tipo errado"
-  /// tem causas diferentes, e um try/catch com booleano na mao confunde os dois.
+  /// Distinguishing the two cases matters: "did not validate" and "validated and threw the
+  /// wrong type" have different root causes, and a hand-rolled try/catch conflates them.
   template <typename Exception, typename Callable>
   auto expect_throws(Callable&& body, std::string_view message,
                      std::source_location where = std::source_location::current()) -> void {
@@ -67,22 +67,22 @@ public:
     } catch (const Exception&) {
       return;
     } catch (...) {
-      fail(std::string{message} + " (lancou excecao de outro tipo)", where);
+      fail(std::string{message} + " (threw a different exception type)", where);
       return;
     }
 
-    fail(std::string{message} + " (nao lancou excecao)", where);
+    fail(std::string{message} + " (did not throw)", where);
   }
 
-  /// Resumo final e codigo de saida para o `main`.
+  /// Final summary and process exit code for `main`.
   [[nodiscard]] auto report() const -> int {
     if (failures_ == 0) {
-      std::cout << "ok: " << cases_ << " casos, " << checks_ << " verificacoes\n";
+      std::cout << "ok: " << cases_ << " cases, " << checks_ << " checks\n";
       return EXIT_SUCCESS;
     }
 
-    std::cerr << "FALHOU: " << failures_ << " verificacao(oes) de " << checks_ << " em " << cases_
-              << " casos\n";
+    std::cerr << "FAILED: " << failures_ << " check(s) of " << checks_ << " across " << cases_
+              << " cases\n";
     return EXIT_FAILURE;
   }
 
@@ -90,9 +90,9 @@ private:
   auto fail(const std::string& message, const std::source_location& where) -> void {
     ++failures_;
 
-    std::cerr << "caso: " << current_case_ << '\n'
-              << "  falha: " << message << '\n'
-              << "  em:    " << where.file_name() << ':' << where.line() << '\n';
+    std::cerr << "case: " << current_case_ << '\n'
+              << "  failure: " << message << '\n'
+              << "  at:      " << where.file_name() << ':' << where.line() << '\n';
   }
 
   std::string_view current_case_;

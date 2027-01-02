@@ -1,3 +1,10 @@
+/// Responsibility: Compute IEEE 802.3 CRC-32 checksums over arbitrary byte sequences to detect
+/// torn or corrupted on-disk journal records.
+/// Role: specialist
+/// Orchestrated by: queue/journal_format
+/// Criticality: data [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Durable Queue
+
 #include "dauercollect/platform/crc32.hpp"
 
 #include <array>
@@ -11,10 +18,10 @@ namespace {
 constexpr std::uint32_t reflected_polynomial = 0xEDB88320U;
 constexpr std::size_t table_size = 256;
 
-/// Tabela por byte, construida em tempo de compilacao.
+/// Byte lookup table generated at compile time.
 ///
-/// `consteval` em vez de tabela literal colada no arquivo: o polinomio fica visivel e
-/// conferivel, e nao ha 256 constantes magicas que ninguem consegue revisar.
+/// `consteval` instead of a literal table pasted into the file: the polynomial stays visible
+/// and auditable, with no 256 magic constants that nobody can review.
 consteval auto build_table() -> std::array<std::uint32_t, table_size> {
   std::array<std::uint32_t, table_size> table{};
 
@@ -30,8 +37,8 @@ consteval auto build_table() -> std::array<std::uint32_t, table_size> {
       }
     }
 
-    // Indice limitado pelo proprio laco, e a funcao e `consteval`: qualquer acesso fora
-    // do vetor seria erro de compilacao, nao comportamento indefinido em execucao.
+    // Index is bounded by the loop itself and the function is `consteval`: any out-of-bounds
+    // access would be a compile-time error rather than runtime UB.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     table[index] = remainder;
   }
@@ -50,9 +57,8 @@ auto crc32(std::string_view data) noexcept -> std::uint32_t {
     const auto byte = static_cast<std::uint8_t>(character);
     const auto index = static_cast<std::uint8_t>(remainder ^ byte);
 
-    // `index` e um `std::uint8_t` e a tabela tem 256 entradas: o tipo ja garante o
-    // limite, e `at()` cobraria uma verificacao por byte processado para reprovar uma
-    // condicao impossivel.
+    // `index` is a `std::uint8_t` and the table has 256 entries: the type guarantees the
+    // bound, and `at()` would pay a per-byte bounds check to reject an impossible condition.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-constant-array-index)
     remainder = crc_table[index] ^ (remainder >> 8U);
   }

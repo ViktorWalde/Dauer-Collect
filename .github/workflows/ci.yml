@@ -1,11 +1,11 @@
 name: CI
 
-# Pipeline do PR. Todo job roda `ci/run-local.sh <job>` dentro da imagem de ci/image -- o
-# mesmo comando que roda na maquina de quem desenvolve. Este arquivo so prepara a imagem e
-# coleta os relatorios; nenhuma logica de build ou teste mora aqui.
+# PR pipeline. Every job runs `ci/run-local.sh <job>` inside the ci/image container -- the
+# exact same command developers run locally. This workflow only prepares the image and
+# collects reports; no build or test logic lives here.
 #
-# Protecao da main: o unico check obrigatorio e `ci-ok`. Exigir a lista de jobs deixaria um
-# job renomeado de fora sem ninguem perceber.
+# Branch protection on main: the sole required status check is `ci-ok`. Requiring individual
+# job names would silently leave a renamed job unenforced.
 
 on:
   push:
@@ -16,21 +16,19 @@ on:
 
 permissions: {}
 
-# Push novo na mesma ref cancela a execucao anterior: o resultado que importa e o do ultimo
-# commit.
+# A new push to the same ref cancels the previous run: only the latest commit matters.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # A imagem e construida uma vez por arquitetura, antes de tudo, e fica no cache do Actions
-  # para os demais jobs. Separada porque, quando ci/image muda, a construcao depende do
-  # snapshot.ubuntu.com, que no runner chegou a levar 16 minutos para entregar os pacotes
-  # (primeira execucao, 2026-12-10). Dentro do static isso consumia o timeout dele e uma
-  # lentidao do servidor virava falha falsa. Aqui ela tem orcamento proprio; com cache, o
-  # job dura segundos.
+  # The image is built once per architecture up front and stored in the Actions cache for
+  # downstream jobs. Kept separate because when ci/image changes, the build depends on
+  # snapshot.ubuntu.com, which took up to 16 minutes on the runner to serve packages (first
+  # run, 2026-12-10). Inside `static`, that ate its timeout and turned upstream slowness into
+  # a false failure. Here it has its own budget; on cache hit the job finishes in seconds.
   image:
-    name: imagem ${{ matrix.arch }}
+    name: image ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
@@ -47,10 +45,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/ci-image
 
-  # static e build-test rodam juntos, depois da imagem. Em serie, o static (~2,5 min, quase
-  # todo clang-tidy) segurava a matriz inteira: no PR #6 eram 3 de ~5 min de espera. O custo
-  # e a matriz rodar num PR que o static reprova; o repositorio e publico e os runners
-  # padrao do Actions nao cobram minutos.
+  # static and build-test run in parallel after the image is ready. Serially, static
+  # (~2.5 min, mostly clang-tidy) blocked the entire matrix: on PR #6 that was 3 of ~5 min
+  # waiting. The trade-off is running the matrix on a PR that fails static; this is a public
+  # repo and standard GitHub Actions runners are free.
   static:
     name: static
     needs: image
@@ -90,13 +88,13 @@ jobs:
           - { name: gcc debug, job: gcc-debug, runner: ubuntu-24.04, timeout: 20 }
           - { name: clang debug, job: clang-debug, runner: ubuntu-24.04, timeout: 20 }
           - { name: gcc release, job: gcc-release, runner: ubuntu-24.04, timeout: 20 }
-          # O alvo e aarch64 (Pi Zero 2 W): pega diferenca de arquitetura, nao mede desempenho.
+          # Target hardware is aarch64 (Pi Zero 2 W): catches arch differences, not perf.
           - { name: gcc debug arm64, job: gcc-debug, runner: ubuntu-24.04-arm, timeout: 30 }
           - { name: asan + ubsan, job: asan, runner: ubuntu-24.04, timeout: 20 }
           - { name: hardened, job: hardened, runner: ubuntu-24.04, timeout: 20 }
           - { name: valgrind, job: valgrind, runner: ubuntu-24.04, timeout: 30 }
           - { name: coverage, job: coverage, runner: ubuntu-24.04, timeout: 20 }
-          - { name: contrato mqtt, job: mqtt, runner: ubuntu-24.04, timeout: 20 }
+          - { name: mqtt contract, job: mqtt, runner: ubuntu-24.04, timeout: 20 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,9 +122,9 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      # `always()` + conferencia explicita: job pulado ou cancelado tambem reprova. Sem isto,
-      # um `needs` que falhou deixaria este job "skipped", e skipped conta como aprovado.
-      - name: Todos os jobs passaram
+      # `always()` + explicit check: skipped or cancelled jobs also fail the gate. Without
+      # this, a failed `needs` job would mark `ci-ok` as "skipped", which GitHub treats as pass.
+      - name: All jobs passed
         env:
           IMAGE: ${{ needs.image.result }}
           STATIC: ${{ needs.static.result }}

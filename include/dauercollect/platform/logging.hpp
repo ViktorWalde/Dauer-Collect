@@ -1,11 +1,18 @@
 #pragma once
 
+/// Responsibility: Emit systemd-journald priority-prefixed log lines to stderr with an
+/// optional debug verbosity toggle.
+/// Role: specialist
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: degraded [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Platform
+
 #include <cstdint>
 #include <string_view>
 
 namespace dauercollect::platform {
 
-/// Severidade, nos nomes que o systemd-journald entende.
+/// Log severity levels matching the numeric priorities understood by systemd-journald.
 enum class LogLevel : std::uint8_t {
   Error = 3,
   Warning = 4,
@@ -13,23 +20,23 @@ enum class LogLevel : std::uint8_t {
   Debug = 7,
 };
 
-/// Escreve uma linha de log em stderr, no formato que o journald sabe classificar.
+/// Writes a single log line to stderr in the format systemd-journald classifies.
 ///
-/// Duas decisoes:
+/// Two decisions:
 ///
-/// - **stderr, nao arquivo.** Sob systemd, stderr ja vai para o journal, com rotacao,
-///   carimbo de tempo e limite de tamanho resolvidos. Um arquivo proprio recriaria tudo
-///   isso pior, e em um equipamento sem disco sobrando seria o proximo problema.
-/// - **Prefixo `<N>`.** E a convencao que o journald usa para extrair a prioridade da
-///   linha, entao `journalctl -p err` passa a funcionar sem nenhuma biblioteca de log.
-///   Fora do systemd, o prefixo e apenas um par de caracteres a mais na frente da linha.
+/// - **stderr, not a custom log file.** Under systemd, stderr already flows to the journal
+///   with rotation, timestamps, and size caps handled. A custom file would reinvent all of
+///   that worse and become the next disk-space hazard on an embedded device.
+/// - **`<N>` prefix.** This is the convention journald uses to extract line priority, so
+///   `journalctl -p err` works without any logging library. Outside systemd, the prefix is
+///   just a few harmless characters at the start of the line.
 auto log(LogLevel level, std::string_view message) -> void;
 
 auto log_error(std::string_view message) -> void;
 auto log_warning(std::string_view message) -> void;
 auto log_info(std::string_view message) -> void;
 
-/// Liga as mensagens de depuracao, desligadas por padrao.
+/// Enables or disables debug log output (disabled by default).
 auto set_debug_enabled(bool enabled) noexcept -> void;
 auto log_debug(std::string_view message) -> void;
 

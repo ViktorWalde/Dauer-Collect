@@ -1,5 +1,13 @@
 #pragma once
 
+/// Responsibility: Encode and decode the MQTT 3.1.1 publisher control packets (`CONNECT`,
+/// `CONNACK`, QoS 1 `PUBLISH`, `PUBACK`, `PINGREQ`, `PINGRESP`, `DISCONNECT`) and variable-length
+/// remaining-length varints strictly according to the protocol specification.
+/// Role: specialist
+/// Orchestrated by: uplink/mqtt_reading_publisher
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section MQTT Contract
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -10,15 +18,15 @@
 
 namespace dauercollect::uplink {
 
-/// Bytes de um pacote MQTT.
+/// Raw bytes of an MQTT control packet.
 using PacketBytes = std::vector<std::uint8_t>;
 
-/// Tipos de pacote MQTT 3.1.1 usados por um publicador.
+/// MQTT 3.1.1 packet types used by a publisher.
 ///
-/// Um coletor so publica: nao assina topico, nao recebe mensagem. Isso reduz o protocolo
-/// necessario a CONNECT/CONNACK, PUBLISH/PUBACK, PINGREQ/PINGRESP e DISCONNECT -- pequeno
-/// o bastante para ser implementado e testado byte a byte, e e por isso que este projeto
-/// nao arrasta uma biblioteca de MQTT inteira para dentro.
+/// A collector only publishes: it never subscribes to topics or receives application
+/// messages. This narrows the required protocol subset to CONNECT/CONNACK, PUBLISH/PUBACK,
+/// PINGREQ/PINGRESP, and DISCONNECT -- small enough to implement and test byte-by-byte,
+/// avoiding pulling a full third-party MQTT library into the project.
 enum class PacketType : std::uint8_t {
   Connect = 1,
   Connack = 2,
@@ -29,7 +37,7 @@ enum class PacketType : std::uint8_t {
   Disconnect = 14,
 };
 
-/// Codigo de retorno do CONNACK, conforme a secao 3.2.2.3 da especificacao 3.1.1.
+/// CONNACK return codes per section 3.2.2.3 of the MQTT 3.1.1 specification.
 enum class ConnectReturnCode : std::uint8_t {
   Accepted = 0,
   UnacceptableProtocolVersion = 1,
@@ -39,81 +47,82 @@ enum class ConnectReturnCode : std::uint8_t {
   NotAuthorized = 5,
 };
 
-/// Parametros do CONNECT.
+/// Parameters for an MQTT CONNECT packet.
 struct ConnectOptions final {
-  /// Identificador do cliente. O broker usa para reconhecer a mesma sessao.
+  /// Client identifier used by the broker to identify the session.
   std::string client_id;
 
-  /// Segundos ate o broker considerar o cliente morto sem trafego.
+  /// Seconds before the broker considers an idle client dead.
   std::uint16_t keep_alive_seconds{60};
 
-  /// Sessao limpa. Ligado por padrao: a durabilidade deste projeto mora na fila em disco,
-  /// nao na sessao do broker. Depender do broker guardar estado por nos criaria uma
-  /// segunda fonte de verdade justamente para o dado que a primeira ja garante.
+  /// Clean session flag. Enabled by default: durability lives in our on-disk queue, not in
+  /// broker session state. Relying on the broker to retain state would create a second
+  /// source of truth for the very data the queue already guarantees.
   bool clean_session{true};
 
   std::string username;
   std::string password;
 };
 
-/// Comprimento restante em varint MQTT: 7 bits de dado por byte, bit 8 como continuacao.
+/// MQTT remaining-length varint: 7 data bits per byte, bit 8 as continuation flag.
 ///
-/// Codifica ate 268 435 455 bytes em no maximo quatro bytes. Errar essa codificacao e o
-/// modo classico de um cliente MQTT escrito a mao funcionar em teste e falhar em campo:
-/// payloads pequenos cabem em um byte e escondem o bug ate a primeira mensagem com mais
-/// de 127 bytes.
+/// Encodes up to 268,435,455 bytes in at most four bytes. Getting this encoding wrong is the
+/// classic failure mode of hand-written MQTT clients that pass unit tests and break in the
+/// field: small payloads fit in one byte and hide the bug until the first message over 127
+/// bytes.
 ///
-/// Lanca `std::length_error` acima do teto: quatro bytes nao comportam o valor, e
-/// codifica-lo assim mesmo produziria um varint que nenhum broker consegue ler.
+/// Throws `std::length_error` above the maximum: four bytes cannot represent the value, and
+/// encoding it anyway would emit a varint no broker can decode.
 [[nodiscard]] auto encode_remaining_length(std::size_t length) -> PacketBytes;
 
-/// Resultado de decodificar um comprimento restante.
+/// Result of decoding an MQTT remaining-length varint.
 struct RemainingLength final {
   std::size_t value{0};
 
-  /// Bytes consumidos pelo proprio varint (1 a 4).
+  /// Bytes consumed by the varint itself (1 to 4).
   std::size_t byte_count{0};
 };
 
-/// Le o comprimento restante a partir de `bytes`.
+/// Decodes a remaining-length varint from the front of `bytes`.
 ///
-/// Vazio quando ainda faltam bytes para o varint terminar, ou quando ele passa de quatro
-/// bytes -- o que a especificacao trata como pacote malformado, nao como numero grande.
+/// Returns empty when more bytes are required to terminate the varint or when it exceeds
+/// four bytes -- which the specification treats as a malformed packet, not a larger number.
 [[nodiscard]] auto decode_remaining_length(std::span<const std::uint8_t> bytes) noexcept
     -> std::optional<RemainingLength>;
 
-/// Monta o pacote CONNECT.
+/// Encodes a CONNECT packet.
 ///
-/// Lanca `std::length_error` se identificador, usuario ou senha passarem de 65 535 bytes,
-/// o maximo que o prefixo de tamanho de 16 bits do MQTT consegue declarar.
+/// Throws `std::length_error` if client_id, username, or password exceeds 65,535 bytes, the
+/// maximum representable by MQTT's 16-bit string length prefix.
 [[nodiscard]] auto encode_connect(const ConnectOptions& options) -> PacketBytes;
 
-/// Monta um PUBLISH com QoS 1.
+/// Encodes a QoS 1 PUBLISH packet.
 ///
-/// QoS 1 e o unico nivel coerente com o resto do desenho: QoS 0 nao confirma nada, e sem
-/// confirmacao o `ack` da fila nao teria em que se basear; QoS 2 acrescentaria duas
-/// viagens de rede para eliminar duplicata que o consumidor ja resolve por sequencia.
+/// QoS 1 is the only level coherent with the rest of the design: QoS 0 provides no
+/// acknowledgement for queue `ack`, while QoS 2 adds two network round-trips to eliminate
+/// duplicates that the consumer already deduplicates via sequence numbers.
 ///
-/// Lanca `std::length_error` se o topico passar de 65 535 bytes ou o pacote inteiro passar
-/// do teto do comprimento restante.
+/// Throws `std::invalid_argument` if `topic` is empty or `packet_identifier == 0`, and
+/// `std::length_error` if `topic` exceeds 65,535 bytes or the total packet exceeds the
+/// remaining-length limit.
 [[nodiscard]] auto encode_publish(std::string_view topic, std::string_view payload,
                                   std::uint16_t packet_identifier) -> PacketBytes;
 
 [[nodiscard]] auto encode_pingreq() -> PacketBytes;
 [[nodiscard]] auto encode_disconnect() -> PacketBytes;
 
-/// Le o codigo de retorno de um CONNACK completo; vazio se o pacote nao for um CONNACK.
+/// Extracts the return code from a complete CONNACK packet, or empty if malformed.
 [[nodiscard]] auto decode_connack(std::span<const std::uint8_t> packet) noexcept
     -> std::optional<ConnectReturnCode>;
 
-/// Le o identificador confirmado por um PUBACK; vazio se o pacote nao for um PUBACK.
+/// Extracts the acknowledged packet identifier from a PUBACK packet, or empty if malformed.
 [[nodiscard]] auto decode_puback(std::span<const std::uint8_t> packet) noexcept
     -> std::optional<std::uint16_t>;
 
-/// Verdadeiro quando o pacote e um PINGRESP completo.
+/// Returns true when `packet` is a complete, valid PINGRESP.
 ///
-/// Devolve `bool` e nao `optional` porque um PINGRESP nao carrega dado nenhum: a unica
-/// informacao e a propria chegada, que responde "a conexao ainda esta viva".
+/// Returns `bool` rather than `std::optional` because PINGRESP carries no payload: its sole
+/// meaning is its arrival, confirming the connection is still alive.
 [[nodiscard]] auto is_pingresp(std::span<const std::uint8_t> packet) noexcept -> bool;
 
 } // namespace dauercollect::uplink

@@ -14,15 +14,15 @@
 
 namespace dauercollect::fuzzing {
 
-/// Propriedade violada: descreve, aponta o lugar e aborta.
+/// Property violation: reports the broken invariant, prints source location, and aborts.
 ///
-/// `abort`, e nao excecao: o libFuzzer trata `SIGABRT` como achado e grava a entrada que o
-/// provocou, e o executor de regressao (standalone_main.cpp) transforma o mesmo sinal em
-/// teste reprovado. Uma excecao poderia ser engolida por um `catch` do proprio codigo sob
-/// teste e esconder exatamente o defeito que o alvo existe para encontrar.
+/// `abort` rather than throwing: libFuzzer treats `SIGABRT` as a crash finding and saves the
+/// triggering input, and the regression runner (`standalone_main.cpp`) turns the same signal
+/// into a failed test. An exception could be swallowed by a `catch` block inside the code
+/// under test, hiding the exact defect the fuzz target exists to surface.
 [[noreturn]] inline auto violated(std::string_view property, std::source_location where) -> void {
-  std::cerr << "propriedade violada: " << property << '\n'
-            << "  em: " << where.file_name() << ':' << where.line() << '\n';
+  std::cerr << "property violated: " << property << '\n'
+            << "  at: " << where.file_name() << ':' << where.line() << '\n';
   std::abort();
 }
 
@@ -33,9 +33,9 @@ inline auto require(bool condition, std::string_view property,
   }
 }
 
-/// `require(opcional.has_value())` seguido do valor, num passo so. Com o `[[noreturn]]` de
-/// `violated` a analise de fluxo do clang-tidy enxerga que o acesso so acontece com valor;
-/// atraves de `require` ela nao enxerga, e cada uso viraria um NOLINT.
+/// Combined `require(optional.has_value())` and dereference in one step. With `[[noreturn]]`
+/// on `violated`, clang-tidy's flow analysis proves the optional is engaged before access;
+/// through a separate `require`, it cannot prove that and every call would need a NOLINT.
 template <typename T>
 [[nodiscard]] auto require_value(const std::optional<T>& value, std::string_view property,
                                  std::source_location where = std::source_location::current())
@@ -46,18 +46,18 @@ template <typename T>
   return *value;
 }
 
-/// Opcional temporario devolveria referencia pendurada: quem chama guarda o opcional antes.
+/// A temporary optional would return a dangling reference; callers must bind it first.
 template <typename T>
 auto require_value(const std::optional<T>&& value, std::string_view property,
                    std::source_location where = std::source_location::current())
     -> const T& = delete;
 
-/// Consome bytes de entrada do fuzzer como valores estruturados.
+/// Consumes raw fuzzer bytes as structured values.
 ///
-/// Equivalente minimo ao `FuzzedDataProvider` do LLVM, escrito aqui porque aquele header so
-/// existe com clang: os alvos tambem compilam com gcc, para que a regressao sobre o corpus
-/// rode em todo preset, inclusive sob Valgrind. Entrada esgotada nunca e erro: cada leitura
-/// devolve zero ou vazio, e o alvo continua deterministico para qualquer tamanho.
+/// Minimal equivalent of LLVM's `FuzzedDataProvider`, written here because that header ships
+/// only with clang: our targets also compile under gcc so corpus regression runs in every
+/// preset, including under Valgrind. Exhausted input is never an error: reads yield zero or
+/// empty, keeping the target deterministic for any input size.
 class FuzzInput final {
 public:
   explicit FuzzInput(std::span<const std::uint8_t> bytes) noexcept : bytes_{bytes} {}
@@ -68,7 +68,7 @@ public:
     return empty() ? 0 : bytes_.size() - position_;
   }
 
-  /// Inteiro montado em little-endian com ate `sizeof(Integer)` bytes da entrada.
+  /// Little-endian integer assembled from up to `sizeof(Integer)` bytes of input.
   template <std::unsigned_integral Integer> [[nodiscard]] auto take_integral() noexcept -> Integer {
     Integer value{0};
 
@@ -85,7 +85,7 @@ public:
     return (take_integral<std::uint8_t>() & 1U) != 0U;
   }
 
-  /// Ate `count` bytes, sem copiar.
+  /// Up to `count` bytes, zero-copy.
   [[nodiscard]] auto take_bytes(std::size_t count) noexcept -> std::span<const std::uint8_t> {
     const auto taken = std::min(count, remaining());
     const auto view = bytes_.subspan(position_, taken);
@@ -93,13 +93,13 @@ public:
     return view;
   }
 
-  /// Texto com tamanho prefixado por um byte, limitado a `max_length`.
+  /// Length-prefixed string (1-byte length), capped at `max_length`.
   [[nodiscard]] auto take_short_string(std::size_t max_length) -> std::string {
     const auto length = std::min<std::size_t>(take_integral<std::uint8_t>(), max_length);
     return as_string(take_bytes(length));
   }
 
-  /// Todo o resto da entrada, como texto.
+  /// All remaining input bytes as text.
   [[nodiscard]] auto take_remaining_string() -> std::string {
     return as_string(take_bytes(remaining()));
   }

@@ -1,22 +1,23 @@
-"""Cache de resultado do clang-tidy, enderecado por conteudo.
+"""Content-addressed result cache for clang-tidy.
 
-O clang-tidy e o passo mais caro da CI: ~14 s por arquivo, quase tudo nos checks (o parse
-leva ~1,3 s). O stamp do ninja ja evita refazer o que nao mudou, mas mora no build/ de um
-container descartavel e some a cada execucao. Este cache guarda o veredito fora do container.
+clang-tidy is the most expensive CI step: ~14 s per file, mostly inside checks (parsing
+takes ~1.3 s). Ninja stamps already skip unchanged files, but they live inside build/ of an
+ephemeral container and vanish after every run. This cache stores passing verdicts outside
+the container.
 
-A chave cobre exatamente as entradas que o stamp do ninja ja declara como dependencia
-(cmake/StaticAnalysis.cmake), e mais o que o stamp nao precisava declarar:
+The key covers the exact inputs already declared as Ninja stamp dependencies
+(cmake/StaticAnalysis.cmake), plus what the stamp did not need to declare:
 
-- o comando inteiro do clang-tidy e a saida de `clang-tidy --version`;
-- o conteudo do arquivo analisado, de todo header do projeto e do .clang-tidy;
-- a entrada do arquivo no compile_commands.json (flags, defines, diretorio).
+- the full clang-tidy command line and the output of `clang-tidy --version`;
+- the contents of the analyzed source file, every project header, and .clang-tidy;
+- the file's compile_commands.json entry (flags, defines, directory).
 
-So sucesso entra no cache. Um arquivo que reprova e analisado de novo a cada execucao, entao
-o cache nunca transforma reprovacao em aprovacao. Qualquer erro do proprio cache (arquivo de
-entrada ilegivel, diretorio sem escrita) cai para rodar o clang-tidy normalmente: o cache
-pode deixar a CI mais lenta, nunca mudar o veredito.
+Only passing runs are cached. A failing file is re-analyzed on every run, so the cache can
+never turn a failure into a pass. Any cache error (unreadable input, unwritable directory)
+falls back to running clang-tidy normally: the cache can slow CI down, never change its
+verdict.
 
-Uso (montado pelo CMake quando DAUERCOLLECT_TIDY_CACHE_DIR esta definido):
+Usage (wired by CMake when DAUERCOLLECT_TIDY_CACHE_DIR is set):
   tidy_cache.py --cache-dir D --inputs-file F --source S --build-dir B -- clang-tidy ...
 """
 
@@ -28,12 +29,12 @@ import subprocess
 import sys
 import tempfile
 
-# Muda quando a composicao da chave muda: invalida tudo que foi gravado com a regra antiga.
+# Bump whenever key composition changes to invalidate entries written under the old format.
 SCHEMA = b"dauercollect-tidy-cache-1"
 
 
 class CacheUnavailable(Exception):
-    """O cache nao consegue decidir; a analise roda sem ele."""
+    """The cache cannot decide; run the analysis without it."""
 
 
 def parse_arguments(argv):
@@ -48,26 +49,26 @@ def parse_arguments(argv):
     if command and command[0] == "--":
         command = command[1:]
     if not command:
-        parser.error("falta o comando do clang-tidy depois de --")
+        parser.error("missing clang-tidy command after --")
     arguments.command = command
     return arguments
 
 
 def compile_entries(build_dir, source):
-    """Entradas do compile_commands.json que compilam `source`."""
+    """Entries in compile_commands.json that compile `source`."""
     target = os.path.realpath(source)
     try:
         with open(os.path.join(build_dir, "compile_commands.json"), encoding="utf-8") as stream:
             database = json.load(stream)
     except (OSError, ValueError) as error:
-        raise CacheUnavailable(f"compile_commands.json ilegivel: {error}") from error
+        raise CacheUnavailable(f"unreadable compile_commands.json: {error}") from error
     entries = [
         entry
         for entry in database
         if os.path.realpath(os.path.join(entry.get("directory", ""), entry["file"])) == target
     ]
     if not entries:
-        raise CacheUnavailable(f"{source} fora do compile_commands.json")
+        raise CacheUnavailable(f"{source} not found in compile_commands.json")
     return entries
 
 
@@ -75,8 +76,8 @@ def cache_key(arguments):
     digest = hashlib.sha256()
 
     def feed(label, data):
-        # Rotulo e tamanho antes de cada campo: dois conjuntos de entradas diferentes nunca
-        # produzem a mesma sequencia de bytes.
+        # Prefix every field with its label and byte length so distinct input sets never
+        # hash to the same byte stream.
         digest.update(label.encode() + b"\0" + len(data).to_bytes(8, "big") + data)
 
     feed("schema", SCHEMA)
@@ -87,7 +88,7 @@ def cache_key(arguments):
             [arguments.command[0], "--version"], capture_output=True, check=True
         ).stdout
     except (OSError, subprocess.CalledProcessError) as error:
-        raise CacheUnavailable(f"clang-tidy --version falhou: {error}") from error
+        raise CacheUnavailable(f"clang-tidy --version failed: {error}") from error
     feed("version", version)
 
     try:
@@ -98,7 +99,7 @@ def cache_key(arguments):
             with open(path, "rb") as stream:
                 feed("file:" + path, stream.read())
     except OSError as error:
-        raise CacheUnavailable(f"entrada ilegivel: {error}") from error
+        raise CacheUnavailable(f"unreadable input: {error}") from error
 
     entries = compile_entries(arguments.build_dir, arguments.source)
     feed("compile", json.dumps(entries, sort_keys=True).encode())
@@ -117,7 +118,7 @@ def record(event, source):
 
 
 def store(path, output):
-    """Grava por arquivo temporario + rename: leitor concorrente ve tudo ou nada."""
+    """Write via temp file + atomic rename so concurrent readers see all or nothing."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-")
     try:
@@ -139,14 +140,14 @@ def main(argv):
         key = cache_key(arguments)
     except CacheUnavailable as reason:
         record("bypass", arguments.source)
-        print(f"tidy_cache: sem cache para {arguments.source}: {reason}", file=sys.stderr)
+        print(f"tidy_cache: bypassing cache for {arguments.source}: {reason}", file=sys.stderr)
         return subprocess.run(arguments.command, check=False).returncode
 
     entry = os.path.join(arguments.cache_dir, key[:2], key)
     try:
         with open(entry, "rb") as stream:
             output = stream.read()
-        # Atualiza o mtime: a limpeza de ci/run-local.sh apaga o que ficou sem uso.
+        # Refresh mtime: ci/run-local.sh prunes stale unused entries.
         os.utime(entry)
         record("hit", arguments.source)
         sys.stdout.buffer.write(output)
@@ -154,7 +155,7 @@ def main(argv):
     except OSError:
         pass
 
-    # stderr passa direto, ao vivo; stdout e capturado para poder ser gravado.
+    # Let stderr stream live; capture stdout so it can be stored in the cache.
     result = subprocess.run(arguments.command, stdout=subprocess.PIPE, check=False)
     sys.stdout.buffer.write(result.stdout)
     record("miss", arguments.source)
@@ -162,7 +163,7 @@ def main(argv):
         try:
             store(entry, result.stdout)
         except OSError as error:
-            print(f"tidy_cache: nao gravou {entry}: {error}", file=sys.stderr)
+            print(f"tidy_cache: failed to write {entry}: {error}", file=sys.stderr)
     return result.returncode
 
 

@@ -1,14 +1,14 @@
-# Modo depuracao da libstdc++ e endurecimento de binario, ligados por
-# DAUERCOLLECT_ENABLE_HARDENING (preset debug-hardened).
+# libstdc++ debug mode and binary hardening, enabled by DAUERCOLLECT_ENABLE_HARDENING
+# (debug-hardened preset).
 #
-# _GLIBCXX_DEBUG transforma uso errado da biblioteca padrao -- iterador invalidado, indice
-# fora do vetor, `front()` de container vazio, comparador que nao e ordem estrita -- em
-# aborto imediato com diagnostico, em vez de comportamento indefinido que so as vezes
-# aparece. Muda o ABI dos containers, por isso vale para todos os alvos do build ao mesmo
-# tempo; como o projeto nao linka biblioteca C++ de terceiro, nao ha com quem divergir.
+# _GLIBCXX_DEBUG turns standard-library misuse -- invalidated iterators, out-of-bounds
+# indexing, `front()` on an empty container, non-strict-weak-ordering comparators -- into
+# an immediate abort with diagnostics instead of sporadic undefined behavior. It changes
+# container ABI, so it applies to every target in the build at once; since the project links
+# no third-party C++ libraries, there is no ABI mismatch.
 #
-# -ftrivial-auto-var-init=pattern preenche variavel local nao inicializada com um padrao
-# fixo: leitura indevida deixa de depender do lixo da pilha e passa a falhar sempre igual.
+# -ftrivial-auto-var-init=pattern fills uninitialized locals with a fixed pattern so
+# invalid reads fail consistently rather than depending on stack garbage.
 function(dauercollect_enable_hardening target_name)
   if(MSVC)
     return()
@@ -19,8 +19,9 @@ function(dauercollect_enable_hardening target_name)
     PRIVATE _GLIBCXX_DEBUG _GLIBCXX_DEBUG_PEDANTIC _GLIBCXX_ASSERTIONS
   )
 
-  # -U antes de -D: distros como Arch e Fedora ja definem _FORTIFY_SOURCE no compilador, e
-  # redefinir sem desfazer vira aviso -- que aqui e erro. FORTIFY so age com otimizacao.
+  # -U before -D: distros such as Arch and Fedora predefine _FORTIFY_SOURCE in the compiler,
+  # and redefining it without undefining emits a warning -- which is an error here. FORTIFY
+  # only takes effect with optimization enabled.
   target_compile_options(
     ${target_name}
     PRIVATE

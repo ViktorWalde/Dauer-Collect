@@ -1,8 +1,8 @@
 name: Nightly
 
-# Execucoes longas que nao cabem nos 15 minutos do PR. Hoje: a matriz do PR inteira sobre a
-# main e a caca a teste intermitente. Entram aqui, nos proximos incrementos, as campanhas de
-# fuzz, o soak e as injecoes de falha lentas.
+# Long-running checks that do not fit in the 15-minute PR budget. Currently: the full PR
+# matrix on main plus the flaky test hunt. Future milestones add fuzz campaigns, soak tests,
+# and slow fault-injection runs here.
 
 on:
   schedule:
@@ -16,10 +16,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Mesmo motivo do job `image` em ci.yml: sem ele, os dez jobs abaixo construiriam a imagem
-  # ao mesmo tempo quando o cache falta, cada um pedindo os pacotes ao snapshot.
+  # Same rationale as the `image` job in ci.yml: without it, all jobs below would build the
+  # image concurrently on a cache miss, each hitting the Ubuntu snapshot server.
   image:
-    name: imagem
+    name: image
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [static, gcc-debug, clang-debug, gcc-release, asan, hardened, valgrind, coverage, mqtt, flaky]
+        job: [static, gcc-debug, clang-debug, gcc-release, asan, hardened, valgrind, coverage, mqtt, flaky, package]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

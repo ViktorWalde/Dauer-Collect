@@ -1,12 +1,12 @@
-# Imagem unica da CI: o GitHub Actions e o ci/run-local.sh rodam os mesmos jobs aqui dentro.
+# Single CI image: both GitHub Actions and ci/run-local.sh run the same jobs inside it.
 #
-# Tres camadas de fixacao, cada uma fechando uma fonte de divergencia:
-#   1. imagem base por digest (a tag 24.04 se move a cada atualizacao do Ubuntu);
-#   2. toolchain do apt por versao explicita (GCC, clang, CMake, Valgrind, cppcheck) e, em
-#      amd64, todo o resto por snapshot datado (snapshot.ubuntu.com);
-#   3. ferramentas estaticas e actionlint por versao e hash.
+# Three pinning layers, each closing a source of drift:
+#   1. base image by digest (the 24.04 tag moves with every Ubuntu update);
+#   2. apt toolchain by explicit version (GCC, Clang, CMake, Valgrind, cppcheck) and, on
+#      amd64, everything else via a dated snapshot (snapshot.ubuntu.com);
+#   3. static analysis tools and actionlint by version and hash.
 #
-# Atualizar a toolchain e mudar um destes valores num PR, que passa pela propria CI.
+# Updating the toolchain means changing one of these values in a PR, which runs through CI.
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ARG UBUNTU_SNAPSHOT=20261201T000000Z
@@ -18,31 +18,32 @@ ENV DEBIAN_FRONTEND=noninteractive \
     TZ=UTC \
     LC_ALL=C.UTF-8
 
-# O snapshot e servido por HTTPS, entao os certificados vem antes, do arquivo corrente. E o
-# unico pacote fora do snapshot, e nao participa do build.
+# The snapshot is served over HTTPS, so certificates come first from the live archive.
+# It is the only package outside the snapshot and does not participate in the build.
 RUN apt-get update -qq \
  && apt-get install -y -qq --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-# Duas travas sobre o apt, porque nenhuma sozinha cobre as duas arquiteturas:
+# Two locks on apt, because neither alone covers both architectures:
 #
-#   - Versao explicita (pacote=versao) para a toolchain que decide o veredito: GCC, clang e
-#     seu runtime de sanitizers/cobertura, CMake, Valgrind, cppcheck. Vale em amd64 e arm64.
-#     Se a versao sumir do repositorio, o build reprova -- nunca sobe de versao sozinho.
-#   - Snapshot datado (snapshot.ubuntu.com), so em amd64: fixa tambem todas as dependencias.
-#     O arm64 le ports.ubuntu.com, que o apt nao sabe mapear para snapshot e cujo snapshot nao
-#     e publico (HTTP 401, 2026-12-10). La a toolchain e a mesma; dependencias flutuam.
+#   - Explicit version (package=version) for the toolchain that determines the verdict: GCC,
+#     Clang and its sanitizer/coverage runtime, CMake, Valgrind, cppcheck. Applies to both
+#     amd64 and arm64. If a version disappears from the archive, the build fails -- it never
+#     silently upgrades.
+#   - Dated snapshot (snapshot.ubuntu.com), amd64 only: pins all transitive dependencies too.
+#     arm64 reads ports.ubuntu.com, which apt cannot map to snapshot and whose snapshot is
+#     not public (HTTP 401, 2026-12-10). There the toolchain is pinned; dependencies float.
 #
-# O snapshot falha de forma intermitente (500/503 e lentidao na primeira construcao,
-# 2026-12-10). Falha transitoria e o caso esperado: o apt tenta de novo com espera crescente
-# e desiste por timeout, nunca fica pendurado. O que NAO se faz e cair para o arquivo vivo
-# quando o snapshot falha -- isso trocaria as dependencias em silencio. Na CI o snapshot so
-# e consultado quando ci/image muda ou o cache da imagem expira.
+# The snapshot fails intermittently (500/503 and slowness on the first build, 2026-12-10).
+# Transient failure is expected: apt retries with backoff and gives up on timeout instead of
+# hanging. What we do NOT do is fall back to the live archive on snapshot failure -- that
+# would silently swap dependencies. In CI the snapshot is only hit when ci/image changes or
+# the image cache expires.
 #
-# Este passo roda sem -qq: quando o snapshot fica lento, o log precisa mostrar qual
-# download parou e em qual tentativa estava (primeira execucao no GitHub, 2026-12-10).
+# This step runs without -qq: when the snapshot stalls, the log must show which download
+# paused and on which attempt (first GitHub run, 2026-12-10).
 #
-# Para subir a toolchain: trocar as versoes abaixo e UBUNTU_SNAPSHOT no mesmo PR.
+# To bump the toolchain: update the versions below and UBUNTU_SNAPSHOT in the same PR.
 ARG GCC_VERSION=14.2.0-4ubuntu2~24.04.1
 ARG LLVM_VERSION=1:18.1.3-1ubuntu1
 ARG CMAKE_VERSION=3.28.3-1build7
@@ -70,9 +71,8 @@ RUN printf '%s\n' \
       mosquitto-clients curl \
  && rm -rf /var/lib/apt/lists/*
 
-# O CMakeLists descobre a instalacao de GCC perguntando ao `g++`, e e dela que o clang tira
-# headers e libstdc++. Apontar `g++` para a 14 mantem os dois compiladores sobre a mesma
-# stdlib.
+# CMakeLists discovers the GCC installation by querying `g++`, and Clang pulls its headers
+# and libstdc++ from there. Pointing `g++` to 14 keeps both compilers on the same stdlib.
 RUN update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-14 100 \
  && update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-14 100
 
@@ -82,7 +82,7 @@ RUN python3 -m venv /static-tools \
       -r /tmp/static-tools.txt \
  && rm /tmp/static-tools.txt
 
-# actionlint so e usado pelo job `static`, que roda em x86_64.
+# actionlint is only used by the `static` job, which runs on x86_64.
 RUN if [ "${TARGETARCH:-amd64}" = "amd64" ]; then \
       curl -fsSL -o /tmp/actionlint.tar.gz \
         "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \

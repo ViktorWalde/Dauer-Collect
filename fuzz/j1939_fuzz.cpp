@@ -1,13 +1,13 @@
-// Alvo: decodificacao J1939 (`decode_header`, `decode_frame`).
+// Target: J1939 decoding (`decode_header`, `decode_frame`).
 //
-// O barramento e entrada nao confiavel: qualquer no pode mandar qualquer identificador e
-// qualquer comprimento. Propriedades:
-//   1. o cabecalho respeita a largura dos campos (prioridade 3 bits, PGN 18 bits);
-//   2. PDU1 (PF < 240) tem destino e PGN com byte baixo zero; PDU2 nao tem destino e o
-//      byte baixo do PGN e o PDU Specific;
-//   3. todo sinal decodificado pertence a definicao do PGN do quadro, aparece no maximo
-//      uma vez, cabe no tamanho do campo e nunca e um marcador 0xFF/0xFE;
-//   4. campo que passa do comprimento declarado do quadro nao vira sinal.
+// The CAN bus is untrusted input: any node can transmit any identifier and any length.
+// Properties:
+//   1. header fields stay within their bit widths (3-bit priority, 18-bit PGN);
+//   2. PDU1 (PF < 240) carries a destination and zeros the low PGN byte; PDU2 has no
+//      destination and includes PDU Specific as the low PGN byte;
+//   3. every decoded signal belongs to the frame's PGN definition, appears at most once,
+//      fits within its field width, and is never a 0xFF/0xFE sentinel;
+//   4. fields extending past the frame's declared length never yield signals.
 
 #include "dauercollect/acquisition/j1939.hpp"
 #include "support/fuzz_input.hpp"
@@ -32,30 +32,31 @@ auto check_header(std::uint32_t identifier) -> void {
   const auto pdu_format = (bits >> 16U) & 0xFFU;
   const auto pdu_specific = (bits >> 8U) & 0xFFU;
 
-  require(header.priority <= 7U, "prioridade tem 3 bits");
-  require(header.parameter_group_number <= 0x3FFFFU, "PGN tem 18 bits");
-  require(header.source_address == (bits & 0xFFU), "origem e o byte baixo do identificador");
+  require(header.priority <= 7U, "priority is 3 bits");
+  require(header.parameter_group_number <= 0x3FFFFU, "PGN is 18 bits");
+  require(header.source_address == (bits & 0xFFU), "source address is the low byte");
 
   if (pdu_format < pdu2_threshold) {
     require(header.destination_address.has_value() && *header.destination_address == pdu_specific,
-            "PDU1 carrega destino no PDU Specific");
-    require((header.parameter_group_number & 0xFFU) == 0U, "PGN de PDU1 nao inclui o destino");
+            "PDU1 carries destination in PDU Specific");
+    require((header.parameter_group_number & 0xFFU) == 0U,
+            "PDU1 PGN must not include destination byte");
   } else {
-    require(!header.destination_address.has_value(), "PDU2 e difusao, sem destino");
+    require(!header.destination_address.has_value(), "PDU2 is broadcast with no destination");
     require((header.parameter_group_number & 0xFFU) == pdu_specific,
-            "PGN de PDU2 inclui o PDU Specific");
+            "PDU2 PGN must include PDU Specific");
   }
 }
 
 } // namespace
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   FuzzInput input{std::span{data, size}};
 
   CanFrame frame;
   frame.identifier = input.take_integral<std::uint32_t>();
-  frame.length = input.take_integral<std::uint8_t>(); // de proposito acima de 8 as vezes
+  frame.length = input.take_integral<std::uint8_t>(); // intentionally > 8 at times
 
   const auto payload = input.take_bytes(frame.data.size());
   std::ranges::copy(payload, frame.data.begin());
@@ -68,7 +69,7 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
   const auto signals = dauercollect::acquisition::decode_frame(frame);
 
   if (!definition.has_value()) {
-    require(signals.empty(), "PGN desconhecido nao produz sinal");
+    require(signals.empty(), "unknown PGN must produce no signals");
     return 0;
   }
 
@@ -79,18 +80,18 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
     const auto field = std::ranges::find_if(
         definition->fields, [&](const auto& candidate) { return candidate.spn == signal.spn; });
 
-    require(field != definition->fields.end(), "sinal precisa pertencer ao PGN do quadro");
-    require(seen.insert(signal.spn.value()).second, "cada SPN aparece no maximo uma vez");
+    require(field != definition->fields.end(), "signal must belong to the frame's PGN");
+    require(seen.insert(signal.spn.value()).second, "each SPN appears at most once");
     require(field->byte_offset + field->byte_length <= visible_length,
-            "campo alem do comprimento do quadro nao vira sinal");
+            "field extending beyond frame length must not yield a signal");
 
     const auto bits = 8U * field->byte_length;
     require(bits >= 64U || signal.raw_value < (std::uint64_t{1} << bits),
-            "valor bruto cabe na largura do campo");
+            "raw value must fit within field width");
 
     const auto most_significant = signal.raw_value >> (bits - 8U);
     require(most_significant != 0xFFU && most_significant != 0xFEU,
-            "marcadores de nao disponivel e erro nao viram medida");
+            "unavailable and sensor-error markers must never become readings");
   }
 
   return 0;

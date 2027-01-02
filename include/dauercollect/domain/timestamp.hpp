@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Format and strictly parse UTC ISO 8601 millisecond timestamps with range
+/// validation against representable `system_clock` bounds.
+/// Role: specialist
+/// Orchestrated by: domain/reading, serialization
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Domain
+
 #include <chrono>
 #include <optional>
 #include <string>
@@ -7,33 +14,34 @@
 
 namespace dauercollect::domain {
 
-/// Instante de aquisicao de uma leitura, na escala do relogio de parede do sistema.
+/// Acquisition instant of a reading, on the system wall-clock scale.
 ///
-/// Nome unico do dominio para o conceito "quando isto foi lido". Existe para que fila,
-/// serializacao e uplink falem do mesmo tipo, em vez de repetir
-/// `std::chrono::system_clock::time_point` em cada camada.
+/// Single domain name for "when this was read". Exists so queue, serialization, and uplink
+/// share the same type instead of repeating `std::chrono::system_clock::time_point` in every
+/// layer.
 using Timestamp = std::chrono::system_clock::time_point;
 
-/// Formata um instante em ISO 8601 UTC com milissegundos: `2026-07-07T12:34:56.789Z`.
+/// Formats a timestamp in ISO 8601 UTC with milliseconds: `2026-07-07T12:34:56.789Z`.
 ///
-/// Contrato, exigido pelo payload MQTT:
-/// - sempre UTC, nunca o fuso local da maquina;
-/// - exatamente tres digitos de milissegundo, com zero a esquerda;
-/// - resolucao abaixo de milissegundo e truncada, nunca arredondada, para que o instante
-///   formatado jamais seja posterior ao instante da aquisicao.
+/// Contract required by the MQTT payload:
+/// - always UTC, never the host's local timezone;
+/// - exactly three millisecond digits, zero-padded on the left;
+/// - sub-millisecond resolution is truncated, never rounded, so the formatted instant is
+///   never later than the acquisition instant.
 [[nodiscard]] auto format_iso8601_utc(Timestamp timestamp) -> std::string;
 
-/// Le de volta o formato produzido por `format_iso8601_utc`.
+/// Parses back the format produced by `format_iso8601_utc`.
 ///
-/// Existe para a fila duravel: reiniciar o processo significa reconstruir leituras a
-/// partir do que esta em disco, e um timestamp que nao volta identico faria a releitura
-/// mentir sobre o instante da aquisicao. Aceita apenas o formato exato do contrato
-/// (`YYYY-MM-DDThh:mm:ss.mmmZ`); qualquer outra coisa e registro corrompido, e a resposta
-/// e `std::nullopt` em vez de excecao, porque disco corrompido e dado esperado.
+/// Exists for the durable queue: restarting the process means reconstructing readings from
+/// disk, and a timestamp that does not round-trip identically would misreport the
+/// acquisition instant. Accepts only the exact contract format
+/// (`YYYY-MM-DDThh:mm:ss.mmmZ`); anything else is treated as a corrupt record and returns
+/// `std::nullopt` instead of throwing, because on-disk corruption is expected input.
 ///
-/// Tambem recusa instante bem escrito que `Timestamp` nao representa. Na libstdc++ o
-/// `system_clock` conta nanossegundos em 64 bits, o que cobre so de 1677-09-21 a
-/// 2262-04-11; converter `0000-01-01` sem conferir e estouro de inteiro com sinal.
+/// Also rejects syntactically valid instants that `Timestamp` cannot represent. On
+/// libstdc++, `system_clock` counts 64-bit nanoseconds covering only 1677-09-21 through
+/// 2262-04-11; converting `0000-01-01` without bounds checking causes signed integer
+/// overflow.
 [[nodiscard]] auto parse_iso8601_utc(std::string_view text) -> std::optional<Timestamp>;
 
 } // namespace dauercollect::domain

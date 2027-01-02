@@ -1,3 +1,10 @@
+/// Responsibility: Decode 29-bit SAE J1939 CAN identifiers and extract raw little-endian SPN
+/// values for supported broadcast PGNs while filtering unavailable and sensor-error markers.
+/// Role: specialist
+/// Orchestrated by: acquisition/socketcan_reading_source, acquisition/simulated_reading_source
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Acquisition
+
 #include "dauercollect/acquisition/j1939.hpp"
 
 #include "dauercollect/domain/spn.hpp"
@@ -15,25 +22,24 @@ namespace {
 
 constexpr std::uint32_t identifier_mask = 0x1FFFFFFFU; // 29 bits
 constexpr std::uint32_t priority_shift = 26U;
-constexpr std::uint32_t page_bits_shift = 24U; // EDP no bit 25, DP no bit 24
+constexpr std::uint32_t page_bits_shift = 24U; // EDP at bit 25, DP at bit 24
 constexpr std::uint32_t pdu_format_shift = 16U;
 constexpr std::uint32_t pdu_specific_shift = 8U;
 
-/// Posicao dos bits de pagina dentro do PGN montado: EDP vira o bit 17, DP o bit 16.
+/// Position of page bits inside the assembled PGN: EDP becomes bit 17, DP becomes bit 16.
 constexpr std::uint32_t pgn_page_shift = 16U;
 
-/// A partir deste valor de PDU Format, o quadro e de difusao (PDU2).
+/// Starting at this PDU Format value, the frame is broadcast (PDU2).
 constexpr std::uint32_t pdu2_threshold = 240U;
 
 constexpr std::uint8_t not_available_marker = 0xFFU;
 constexpr std::uint8_t sensor_error_marker = 0xFEU;
 
-// PGN suportados. A escolha e deliberadamente pequena e util: sao os grupos que um
-// operador de fato acompanha em campo, todos de difusao (PDU2) e todos com SPN alinhado
-// a byte, o que evita trazer extracao a nivel de bit antes de existir um caso que a
-// exija.
+// Supported PGNs. The selection is deliberately small and practical: these are the groups an
+// operator actually monitors in the field, all broadcast (PDU2) and all with byte-aligned
+// SPNs, avoiding bit-level extraction before a concrete use case demands it.
 
-/// Electronic Engine Controller 1 -- 50 ms, o grupo mais frequente do barramento.
+/// Electronic Engine Controller 1 -- 50 ms, the most frequent group on the bus.
 constexpr std::array<SpnField, 2> eec1_fields{{
     {.spn = domain::Spn{513U},
      .byte_offset = 2,
@@ -83,8 +89,8 @@ auto decode_header(std::uint32_t identifier) noexcept -> J1939Header {
   const auto pdu_format = static_cast<std::uint8_t>((bits >> pdu_format_shift) & 0xFFU);
   const auto pdu_specific = static_cast<std::uint8_t>((bits >> pdu_specific_shift) & 0xFFU);
 
-  // Bits de pagina (EDP e DP) entram no PGN como estao; sao o que permite a J1939 ter
-  // mais grupos de parametros do que o campo de formato sozinho comportaria.
+  // Page bits (EDP and DP) enter the PGN verbatim; they allow J1939 to address more
+  // parameter groups than the format byte alone could represent.
   const std::uint32_t page_bits = ((bits >> page_bits_shift) & 0x03U) << pgn_page_shift;
 
   J1939Header header;
@@ -131,9 +137,9 @@ auto read_field(std::span<const std::uint8_t> data, const SpnField& field) noexc
 
   std::uint64_t value = 0;
 
-  // Little-endian: o byte de menor endereco e o menos significativo. Trocar a ordem aqui
-  // e um erro que passa despercebido em valores pequenos (rpm baixo continua plausivel) e
-  // so aparece como leitura absurda quando a maquina acelera.
+  // Little-endian: the lowest-addressed byte is least significant. Swapping byte order here
+  // goes unnoticed at small values (low RPM still looks plausible) and only surfaces as an
+  // absurd reading once the machine accelerates.
   for (std::size_t index = field.byte_length; index > 0; --index) {
     value = (value << 8U) | data[field.byte_offset + index - 1];
   }
@@ -159,7 +165,8 @@ auto decode_frame(const CanFrame& frame) -> std::vector<DecodedSignal> {
     const auto raw_value = read_field(data, field);
 
     if (raw_value.has_value()) {
-      signals.push_back(DecodedSignal{.spn = field.spn, .raw_value = *raw_value});
+      signals.push_back(DecodedSignal{
+          .spn = field.spn, .raw_value = *raw_value, .source_address = header.source_address});
     }
   }
 

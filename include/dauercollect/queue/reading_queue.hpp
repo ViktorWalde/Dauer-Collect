@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Define the reading queue port interface separating peek from
+/// acknowledgement so pending telemetry is never dropped before uplink confirmation.
+/// Role: port
+/// Orchestrated by: app/collector
+/// Criticality: data, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Durable Queue
+
 #include "dauercollect/domain/reading.hpp"
 
 #include <cstddef>
@@ -7,11 +14,11 @@
 
 namespace dauercollect::queue {
 
-/// Porta de fila: guarda leituras pendentes ate a publicacao ser confirmada.
+/// Queue port: holds pending readings until publication is confirmed.
 ///
-/// Responsabilidade: ser a fonte de verdade do que ainda falta publicar. O contrato
-/// separa observar (`peek`) de remover (`ack`): so se confirma a saida depois de o
-/// uplink confirmar a entrega. Implementacoes podem ser em memoria ou duraveis em disco.
+/// Serves as the source of truth for everything still awaiting publication. The contract
+/// separates inspecting (`peek`) from removing (`ack`): an item is removed only after uplink
+/// confirms delivery. Implementations may be in-memory or durable on disk.
 class ReadingQueue {
 public:
   ReadingQueue() = default;
@@ -21,16 +28,16 @@ public:
   auto operator=(ReadingQueue&&) -> ReadingQueue& = delete;
   virtual ~ReadingQueue() = default;
 
-  /// Enfileira uma leitura aceita; uma vez aceita, nao pode ser perdida silenciosamente.
+  /// Enqueues an accepted reading; once accepted, it must never be silently lost.
   virtual auto push(domain::Reading reading) -> void = 0;
 
-  /// Le a proxima leitura pendente sem remove-la; `std::nullopt` se a fila estiver vazia.
+  /// Returns the next pending reading without removing it, or `std::nullopt` if empty.
   [[nodiscard]] virtual auto peek() const -> std::optional<domain::Reading> = 0;
 
-  /// Remove da fila uma leitura ja confirmada pelo uplink.
+  /// Removes a reading already confirmed by uplink.
   virtual auto ack(const domain::Reading& reading) -> void = 0;
 
-  /// Quantidade de leituras pendentes (observabilidade de backlog).
+  /// Number of pending readings (backlog observability).
   [[nodiscard]] virtual auto depth() const noexcept -> std::size_t = 0;
 };
 

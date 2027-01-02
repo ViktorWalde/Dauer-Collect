@@ -1,15 +1,15 @@
-// Alvo: recuperacao da fila duravel a partir de um arquivo arbitrario.
+// Target: durable queue recovery from arbitrary file contents.
 //
-// E o alvo mais importante do projeto. O journal e o que sobra no disco depois de queda de
-// energia, setor meio gravado, cartao SD cansado ou edicao manual; a abertura precisa lidar
-// com qualquer conteudo sem derrubar o coletor e sem perder o que estava integro.
-// Propriedades:
-//   1. abrir nunca lanca por causa do conteudo (so erro de sistema justificaria);
-//   2. o corte e so de rabo: o arquivo depois da abertura e um prefixo do original, ou a
-//      forma compactada das leituras recuperadas -- nunca algo novo;
-//   3. a recuperacao e idempotente: reabrir nao corta mais nada e devolve as mesmas leituras;
-//   4. o append depois da recuperacao cai no lugar certo: push + reabrir devolve o que havia
-//      mais a leitura nova, e ack + reabrir devolve o que havia menos a primeira.
+// This is the project's most critical fuzz target. The journal is whatever remains on disk
+// after power loss, half-written sectors, worn SD cards, or manual edits; opening it must
+// handle arbitrary contents without crashing the collector or losing intact records.
+// Properties:
+//   1. opening never throws because of file contents (only OS errors justify throwing);
+//   2. truncation is strictly tail-only: after open, the file is either a prefix of the
+//      original or the compacted form of recovered watermarks and readings -- never novel data;
+//   3. recovery is idempotent: reopening discards zero bytes and returns identical state;
+//   4. subsequent appends land in the active file: push + reopen returns prior + new, and
+//      ack + reopen removes exactly the front element while preserving watermarks.
 
 #include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/reading.hpp"
@@ -28,6 +28,8 @@
 #include <format>
 #include <fstream>
 #include <ios>
+#include <limits>
+#include <map>
 #include <span>
 #include <string>
 #include <system_error>
@@ -40,11 +42,11 @@ using dauercollect::queue::JournalReadingQueue;
 
 namespace {
 
-/// Diretorio de trabalho deste processo, criado uma vez.
+/// Per-process scratch directory, created once.
 ///
-/// Preferencia por /dev/shm: o alvo abre e reescreve o arquivo a cada execucao, e em disco
-/// de verdade isso limitaria o fuzzer a poucas centenas de execucoes por segundo. O nome
-/// leva o pid porque `-fork`/`-jobs` do libFuzzer rodam varios processos em paralelo.
+/// Prefers `/dev/shm`: the target opens and rewrites a file every execution, and real disk
+/// I/O would throttle fuzzing to a few hundred executions per second. The PID suffix keeps
+/// parallel libFuzzer workers (`-fork`/`-jobs`) isolated.
 [[nodiscard]] auto work_directory() -> const std::filesystem::path& {
   static const std::filesystem::path directory = [] {
     const std::filesystem::path shm{"/dev/shm"};
@@ -59,14 +61,14 @@ namespace {
 
 auto write_file(const std::filesystem::path& path, std::span<const std::uint8_t> bytes) -> void {
   std::ofstream output{path, std::ios::binary | std::ios::trunc};
-  // Copia para `char` em vez de reinterpret_cast: e teste, o custo nao importa.
+  // Copy into `char` instead of reinterpret_cast: this is test code where copy cost is tiny.
   const std::string text(bytes.begin(), bytes.end());
   output.write(text.data(), static_cast<std::streamsize>(text.size()));
 }
 
 [[nodiscard]] auto read_file(const std::filesystem::path& path) -> std::string {
-  // Por tamanho, e nao por `istreambuf_iterator`: em -O2/-O3 o GCC 14 inlina o iterador ate
-  // dentro da libstdc++ e dispara `-Wnull-dereference` la (ver tests/queue_tests.cpp).
+  // Sized read instead of `istreambuf_iterator`: under -O2/-O3, GCC 14 inlines the iterator
+  // into libstdc++ and triggers `-Wnull-dereference` there (see tests/queue_tests.cpp).
   std::ifstream input{path, std::ios::binary | std::ios::ate};
   std::string content(static_cast<std::size_t>(input.tellg()), '\0');
   input.seekg(0);
@@ -75,19 +77,26 @@ auto write_file(const std::filesystem::path& path, std::span<const std::uint8_t>
 }
 
 [[nodiscard]] auto options_for(const std::filesystem::path& path) -> JournalReadingQueue::Options {
-  // `sync_on_write` desligado: a propriedade aqui e logica (o que volta do arquivo), e um
-  // fsync por execucao tiraria do fuzzer duas ordens de grandeza de velocidade sem provar
-  // nada a mais. A garantia de disco e do crash_safety_tests.
+  // Disable `sync_on_write`: this target verifies logical recovery, and an fsync per run
+  // would slow fuzzing by two orders of magnitude without proving anything extra. Disk sync
+  // durability is verified by `crash_safety_tests`.
   return JournalReadingQueue::Options{
       .path = path, .compaction_threshold = 1U << 20U, .sync_on_write = false};
 }
 
-/// Forma compactada esperada: uma linha `P <crc> <registro>` por leitura recuperada.
+/// Expected compacted format: `S <crc> ...` watermarks followed by `P <crc> ...` readings.
 ///
-/// Refeita aqui a partir das APIs publicas, e nao copiada da fila: se o formato interno
-/// divergir do documentado (docs/MAPA.md, secao 7.3), a propriedade 2 acusa.
-[[nodiscard]] auto compacted_form(const std::vector<Reading>& readings) -> std::string {
+/// Reconstructed independently from public APIs rather than copied from the queue so any
+/// drift from the documented wire format fails property 2.
+[[nodiscard]] auto
+compacted_form(const std::map<dauercollect::domain::Equipment, Reading::Sequence>& watermarks,
+               const std::vector<Reading>& readings) -> std::string {
   std::string text;
+
+  for (const auto& [equipment, sequence] : watermarks) {
+    const auto payload = std::format("{} {} {}", equipment.fleet(), equipment.id(), sequence);
+    text += std::format("S {:08x} {}\n", dauercollect::platform::crc32(payload), payload);
+  }
 
   for (const auto& reading : readings) {
     const auto record = dauercollect::serialization::to_journal_record(reading);
@@ -98,7 +107,9 @@ auto write_file(const std::filesystem::path& path, std::span<const std::uint8_t>
 }
 
 [[nodiscard]] auto fresh_reading(const std::vector<Reading>& existing) -> Reading {
-  const auto sequence = existing.empty() ? Reading::Sequence{1} : existing.back().sequence() + 1;
+  const auto last = existing.empty() ? Reading::Sequence{0} : existing.back().sequence();
+  const auto sequence =
+      last == std::numeric_limits<Reading::Sequence>::max() ? Reading::Sequence{1} : last + 1;
   return Reading{
       dauercollect::domain::Equipment{"fuzz", "replay"}, dauercollect::domain::Spn{190U}, 4242U,
       dauercollect::domain::Timestamp{std::chrono::milliseconds{1'700'000'000'000}}, sequence};
@@ -106,7 +117,7 @@ auto write_file(const std::filesystem::path& path, std::span<const std::uint8_t>
 
 } // namespace
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   const std::span bytes{data, size};
   const auto path = work_directory() / "queue.journal";
@@ -116,32 +127,36 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
   write_file(path, bytes);
 
   std::vector<Reading> recovered;
+  std::map<dauercollect::domain::Equipment, Reading::Sequence> watermarks;
   std::size_t discarded = 0;
 
   try {
     const JournalReadingQueue queue{options_for(path)};
     recovered = queue.recovered();
+    watermarks = queue.last_sequences();
     discarded = queue.discarded_on_open();
   } catch (const std::exception& error) {
-    require(false, std::string{"abrir journal corrompido nao pode lancar: "} + error.what());
+    require(false, std::string{"opening a corrupted journal must not throw: "} + error.what());
   }
 
   const auto after_open = read_file(path);
-  require(discarded <= original.size(), "nao se descarta mais do que o arquivo tinha");
+  require(discarded <= original.size(), "cannot discard more bytes than the file contained");
 
   const bool is_prefix =
       after_open.size() + discarded == original.size() && original.starts_with(after_open);
-  require(is_prefix || after_open == compacted_form(recovered),
-          "abrir so pode cortar o rabo ou compactar o que foi recuperado");
+  require(is_prefix || after_open == compacted_form(watermarks, recovered),
+          "open may only truncate the tail or compact recovered readings");
 
-  // Propriedade 3: idempotencia.
+  // Property 3: idempotence (pending readings and watermarks).
   {
     const JournalReadingQueue again{options_for(path)};
-    require(again.discarded_on_open() == 0, "segunda abertura nao corta mais nada");
-    require(again.recovered() == recovered, "segunda abertura devolve as mesmas leituras");
+    require(again.discarded_on_open() == 0, "second open must discard zero bytes");
+    require(again.recovered() == recovered, "second open must recover the exact same readings");
+    require(again.last_sequences() == watermarks,
+            "second open must preserve the exact same watermarks");
   }
 
-  // Propriedade 4a: push depois da recuperacao.
+  // Property 4a: push after recovery.
   const auto extra = fresh_reading(recovered);
   {
     JournalReadingQueue queue{options_for(path)};
@@ -153,10 +168,10 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
 
   {
     JournalReadingQueue queue{options_for(path)};
-    require(queue.discarded_on_open() == 0, "push apos recuperar nao deixa rabo invalido");
-    require(queue.recovered() == expected, "push apos recuperar volta depois das antigas");
+    require(queue.discarded_on_open() == 0, "push after recovery must not leave an invalid tail");
+    require(queue.recovered() == expected, "push after recovery must append after prior readings");
 
-    // Propriedade 4b: ack da frente.
+    // Property 4b: ack the front reading.
     queue.ack(expected.front());
   }
 
@@ -164,11 +179,16 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
 
   {
     const JournalReadingQueue queue{options_for(path)};
-    require(queue.discarded_on_open() == 0, "ack apos recuperar nao deixa rabo invalido");
-    require(queue.recovered() == expected, "ack apos recuperar remove exatamente a frente");
+    require(queue.discarded_on_open() == 0, "ack after recovery must not leave an invalid tail");
+    require(queue.recovered() == expected, "ack after recovery must remove exactly the front item");
+    // Property 5 (D-01): watermark never moves backward after ack + compaction.
+    const auto found = queue.last_sequences().find(extra.equipment());
+    require(found != queue.last_sequences().end() && found->second >= extra.sequence(),
+            "watermark must survive ack and compaction");
   }
 
   std::error_code ignored;
   std::filesystem::remove(path, ignored);
+  std::filesystem::remove(path.string() + ".lock", ignored);
   return 0;
 }

@@ -1,3 +1,10 @@
+/// Responsibility: Emit systemd-journald priority-prefixed log lines to stderr with an
+/// optional debug verbosity toggle.
+/// Role: specialist
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: degraded [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Platform
+
 #include "dauercollect/platform/logging.hpp"
 
 #include <iostream>
@@ -6,11 +13,11 @@
 namespace dauercollect::platform {
 namespace {
 
-/// Estado de depuracao atras de um acessor, em vez de variavel de namespace.
+/// Debug state behind an accessor instead of a namespace-scope variable.
 ///
-/// Um estatico global mutavel e inicializado antes de `main` e visivel a todo o arquivo;
-/// o estatico local nasce na primeira chamada e so pode ser tocado por estas duas
-/// funcoes, que e exatamente o alcance que este estado precisa ter.
+/// A mutable global static initializes before `main` and is visible to the entire file; a
+/// function-local static initializes on first call and can only be touched by these two
+/// functions, matching the exact scope this state needs.
 [[nodiscard]] auto debug_flag() noexcept -> bool& {
   static bool enabled = false;
   return enabled;
@@ -19,9 +26,9 @@ namespace {
 } // namespace
 
 auto log(LogLevel level, std::string_view message) -> void {
-  // Uma unica insercao no stream, e nao um encadeamento de `<<`: com varias threads, o
-  // encadeamento intercala pedacos de linhas diferentes e o log fica ilegivel justamente
-  // quando ha mais coisa acontecendo.
+  // Single stream insertion rather than chained `<<` calls: under multiple threads, chained
+  // insertions interleave fragments from different lines and make logs unreadable precisely
+  // when activity peaks.
   std::clog << ('<' + std::to_string(static_cast<int>(level)) + '>' + std::string{message} + '\n');
 }
 

@@ -24,7 +24,7 @@ auto payload_follows_the_documented_contract(TestRunner& runner) -> void {
   runner.expect(
       to_mqtt_payload(reading) ==
           R"({"spn":190,"raw_value":1234,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
-      "payload MQTT deve bater byte a byte com o contrato documentado");
+      "MQTT payload must match the documented contract byte-for-byte");
 }
 
 auto payload_leaves_identity_to_the_topic(TestRunner& runner) -> void {
@@ -32,10 +32,10 @@ auto payload_leaves_identity_to_the_topic(TestRunner& runner) -> void {
 
   const auto payload = to_mqtt_payload(dauercollect::testing::sample_reading(1));
 
-  // Identidade duplicada no corpo e no topico e duas fontes de verdade que podem
-  // divergir; o contrato escolhe o topico.
+  // Duplicating identity in both body and topic creates two sources of truth that could
+  // diverge; the contract puts identity exclusively in the topic.
   runner.expect(payload.find("fazenda-norte") == std::string::npos,
-                "payload MQTT nao deve repetir a identidade que ja esta no topico");
+                "MQTT payload must not repeat identity already carried by the topic");
 }
 
 auto journal_record_round_trips(TestRunner& runner) -> void {
@@ -46,7 +46,7 @@ auto journal_record_round_trips(TestRunner& runner) -> void {
   const auto parsed = parse_journal_record(to_journal_record(original));
 
   runner.expect(parsed.has_value() && *parsed == original,
-                "registro da fila deve voltar identico, campo a campo");
+                "journal record must round-trip identically across all fields");
 }
 
 auto journal_record_accepts_whitespace_and_key_order(TestRunner& runner) -> void {
@@ -57,46 +57,61 @@ auto journal_record_accepts_whitespace_and_key_order(TestRunner& runner) -> void
            "raw_value" : 1234 , "spn" : 190 ,
            "equipment" : "colheitadeira-01" , "fleet" : "fazenda-norte" } )");
 
-  runner.expect(parsed.has_value(), "leitor deve aceitar espaco livre e ordem de chaves livre");
+  runner.expect(parsed.has_value(), "parser must accept arbitrary whitespace and key order");
   runner.expect(parsed.has_value() && parsed->sequence() == 42U && parsed->raw_value() == 1234U,
-                "campos devem ser lidos corretamente fora da ordem de escrita");
+                "fields must parse accurately out of canonical write order");
 }
 
 auto journal_record_rejects_corruption(TestRunner& runner) -> void {
   using dauercollect::serialization::parse_journal_record;
 
-  // Cada linha e uma forma real de corrupcao ou adulteracao. Todas precisam virar
-  // `nullopt`: o custo de aceitar uma delas e publicar telemetria inventada.
-  const std::array<std::string_view, 13> broken{{
+  // Each line represents a real corruption or tampering pattern. All must return `nullopt`:
+  // accepting any of them would publish fabricated telemetry.
+  const std::array<std::string_view, 26> broken{{
       "",
-      "nao e json",
+      "not json",
+      "{123:1}",
+      R"({"fleet" "fazenda-norte"})",
+      R"({"fleet":"unterminated)",
+      R"({"fleet":"a\b","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      "{\"fleet\":\"a\x01b\",\"equipment\":\"c-01\",\"spn\":190,\"raw_value\":1,\"timestamp\":"
+      "\"2026-07-07T12:34:56.789Z\",\"sequence\":42}",
       R"({"fleet":"fazenda-norte"})",
+      R"({"equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"sequence":42})",
       R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z"})",
       R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42,"extra":1})",
       R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42)",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42} junk)",
       R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1.5,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1e3,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1E3,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
       R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":007,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
-      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"ontem","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"yesterday","sequence":42})",
       R"({"fleet":"","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
       R"({"fleet":"a/b","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
       R"({"fleet":"a","fleet":"b","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
       R"({"fleet":"fazenda-norte","equipment":"c-01","spn":99999999999,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":42})",
+      R"({"fleet":"fazenda-norte","equipment":"c-01","spn":190,"raw_value":1,"timestamp":"2026-07-07T12:34:56.789Z","sequence":0})",
   }};
 
   for (const auto& record : broken) {
     runner.expect(!parse_journal_record(record).has_value(),
-                  "registro corrompido ou adulterado nao pode virar leitura");
+                  "corrupted or tampered record must never parse into a reading");
   }
 }
 
 auto crc32_matches_the_reference_vector(TestRunner& runner) -> void {
   using dauercollect::platform::crc32;
 
-  // Vetor canonico do CRC-32 (IEEE): a garantia de que a tabela gerada em tempo de
-  // compilacao implementa o algoritmo certo, e nao um parecido.
-  runner.expect(crc32("123456789") == 0xCBF43926U, "CRC-32 deve bater com o vetor de referencia");
-  runner.expect(crc32("") == 0U, "CRC-32 de entrada vazia deve ser zero");
-  runner.expect(crc32("dauercollect") != crc32("dauercollecu"), "um byte trocado deve mudar o CRC");
+  // Canonical IEEE CRC-32 test vector: guarantees the compile-time table implements the
+  // exact algorithm rather than a lookalike.
+  runner.expect(crc32("123456789") == 0xCBF43926U, "CRC-32 must match the reference vector");
+  runner.expect(crc32("") == 0U, "CRC-32 of empty input must be zero");
+  runner.expect(crc32("dauercollect") != crc32("dauercollecu"),
+                "a single flipped byte must change the CRC");
 }
 
 } // namespace
@@ -104,12 +119,13 @@ auto crc32_matches_the_reference_vector(TestRunner& runner) -> void {
 auto main() -> int {
   TestRunner runner;
 
-  runner.run("payload MQTT segue o contrato", payload_follows_the_documented_contract);
-  runner.run("payload nao repete a identidade", payload_leaves_identity_to_the_topic);
-  runner.run("registro da fila faz ida e volta", journal_record_round_trips);
-  runner.run("leitor aceita espaco e ordem livre", journal_record_accepts_whitespace_and_key_order);
-  runner.run("leitor recusa registro corrompido", journal_record_rejects_corruption);
-  runner.run("crc32 bate com o vetor de referencia", crc32_matches_the_reference_vector);
+  runner.run("MQTT payload follows contract", payload_follows_the_documented_contract);
+  runner.run("MQTT payload leaves identity to topic", payload_leaves_identity_to_the_topic);
+  runner.run("journal record round-trips", journal_record_round_trips);
+  runner.run("parser accepts whitespace and arbitrary key order",
+             journal_record_accepts_whitespace_and_key_order);
+  runner.run("parser rejects corrupted records", journal_record_rejects_corruption);
+  runner.run("crc32 matches reference vector", crc32_matches_the_reference_vector);
 
   return runner.report();
 }

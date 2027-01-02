@@ -1,17 +1,17 @@
-# Descobre o diretorio da instalacao de GCC que fornece a libstdc++ deste build.
+# Detect the GCC installation directory that provides libstdc++ for this build.
 #
-# clang, clang-tidy e clangd nao trazem headers de C++ nem libstdc++ proprios: usam os da
-# instalacao de GCC de maior versao que encontrarem. Quando existe um diretorio de GCC mais
-# novo sem libstdc++ (ex.: libgcc-N-dev ou gfortran-N instalados sem libstdc++-N-dev), eles
-# selecionam essa versao e falham em achar tanto os headers quanto -lstdc++. Passar
-# --gcc-install-dir explicitamente alinha as ferramentas clang ao mesmo GCC que compila o
-# projeto, em vez de fixar um caminho na mao.
+# clang, clang-tidy, and clangd do not ship their own C++ headers or libstdc++: they pick
+# the highest-version GCC installation they find. When a newer GCC directory exists without
+# libstdc++ (e.g., libgcc-N-dev or gfortran-N installed without libstdc++-N-dev), they pick
+# that version and fail to locate both headers and -lstdc++. Passing --gcc-install-dir
+# explicitly aligns Clang tools with the same GCC compiling the project, instead of
+# hardcoding a path.
 #
-# A pergunta vai sempre ao g++, nunca ao compilador do build: clang++ responderia com a
-# instalacao que ele proprio escolheu errado, que e justamente o que se quer corrigir.
+# Always query g++, never the build compiler: clang++ would report the broken installation
+# it picked itself, which is precisely what we are fixing.
 #
-# Tudo isto roda antes de project() de proposito: o teste de ABI do compilador acontece
-# dentro de project(), e opcao por alvo chegaria tarde demais para ele.
+# This runs before project() intentionally: the compiler ABI check happens inside project(),
+# and a per-target option would arrive too late for it.
 function(dauercollect_detect_gcc_install_dir out_var)
   set(${out_var} "" PARENT_SCOPE)
 
@@ -43,8 +43,8 @@ if(DAUERCOLLECT_GCC_INSTALL_DIR)
   set(DAUERCOLLECT_CLANG_GCC_ARG "--gcc-install-dir=${DAUERCOLLECT_GCC_INSTALL_DIR}")
 endif()
 
-# Somente o clang aceita a flag; o g++ nao a conhece. O compilador ainda nao foi
-# identificado neste ponto, entao a decisao usa o que o preset ou o ambiente pediu.
+# Only Clang accepts this flag; g++ rejects it. The compiler has not been identified yet at
+# this point, so the decision uses what the preset or environment requested.
 if(DAUERCOLLECT_CLANG_GCC_ARG AND "${CMAKE_CXX_COMPILER}$ENV{CXX}" MATCHES "clang")
   set(CMAKE_CXX_FLAGS_INIT "${DAUERCOLLECT_CLANG_GCC_ARG}")
 endif()

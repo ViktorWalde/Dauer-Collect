@@ -1,14 +1,21 @@
 #pragma once
 
+/// Responsibility: Define the uplink port interface for attempting telemetry publication and
+/// reporting delivery confirmation without leaking transport exceptions to the collector.
+/// Role: port
+/// Orchestrated by: app/collector
+/// Criticality: data, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section MQTT Contract
+
 #include "dauercollect/domain/reading.hpp"
 
 namespace dauercollect::uplink {
 
-/// Porta de uplink: publica leituras para fora do coletor (ex.: broker MQTT).
+/// Uplink port: publishes readings out of the collector (e.g., to an MQTT broker).
 ///
-/// Responsabilidade: tentar entregar uma leitura e informar se conseguiu. Quem chama so
-/// remove da fila (`ack`) apos `publish` retornar sucesso. Broker offline deve virar
-/// falha (`false`), nunca derrubar o processo.
+/// Attempts to deliver a single reading and reports whether delivery succeeded. Callers only
+/// remove a reading from the queue (`ack`) after `publish` returns `true`. An offline broker
+/// must return `false`, never terminate the process.
 class ReadingPublisher {
 public:
   ReadingPublisher() = default;
@@ -18,7 +25,7 @@ public:
   auto operator=(ReadingPublisher&&) -> ReadingPublisher& = delete;
   virtual ~ReadingPublisher() = default;
 
-  /// `true` se a publicacao foi confirmada; `false` se falhou (ex.: broker offline).
+  /// Returns `true` if delivery was confirmed; `false` on failure (e.g., broker offline).
   [[nodiscard]] virtual auto publish(const domain::Reading& reading) -> bool = 0;
 };
 

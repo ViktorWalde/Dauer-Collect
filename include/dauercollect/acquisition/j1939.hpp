@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Decode 29-bit SAE J1939 CAN identifiers and extract raw little-endian SPN
+/// values for supported broadcast PGNs while filtering unavailable and sensor-error markers.
+/// Role: specialist
+/// Orchestrated by: acquisition/socketcan_reading_source, acquisition/simulated_reading_source
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Acquisition
+
 #include "dauercollect/domain/spn.hpp"
 
 #include <array>
@@ -12,97 +19,102 @@
 
 namespace dauercollect::acquisition {
 
-/// Quadro CAN cru, ja separado da struct do kernel.
+/// Raw CAN frame decoupled from the Linux kernel struct.
 ///
-/// Copiar para um tipo proprio custa oito bytes e paga: a decodificacao inteira passa a
-/// ser testavel sem socket, sem interface `vcan` e sem privilegio, e o unico codigo que
-/// conhece `<linux/can.h>` fica no adaptador.
+/// Copying into a dedicated type costs eight bytes and pays off immediately: the entire
+/// decoder becomes testable without sockets, `vcan` interfaces, or privileges, and the only
+/// code that knows `<linux/can.h>` stays in the adapter.
 struct CanFrame final {
-  /// Identificador de 29 bits (J1939 usa sempre quadro estendido).
+  /// 29-bit extended identifier (J1939 always uses extended frames).
   std::uint32_t identifier{0};
 
   std::array<std::uint8_t, 8> data{};
 
-  /// Bytes validos em `data`; J1939 usa 8 nos PGN suportados aqui.
+  /// Valid byte count in `data`; J1939 uses 8 for all PGNs supported here.
   std::size_t length{0};
 };
 
-/// Campos do identificador J1939, na ordem em que aparecem nos 29 bits.
+/// Fields of a J1939 identifier in the order they appear across the 29 bits.
 struct J1939Header final {
-  /// 0 (mais urgente) a 7. Nao afeta o significado do dado, so a arbitragem no barramento.
+  /// 0 (highest urgency) to 7. Affects only bus arbitration, not data meaning.
   std::uint8_t priority{0};
 
-  /// Parameter Group Number: o que identifica *qual* conjunto de parametros vem no quadro.
+  /// Parameter Group Number: identifies *which* group of parameters the frame carries.
   std::uint32_t parameter_group_number{0};
 
-  /// Endereco do no que transmitiu (motor, transmissao, painel).
+  /// Source Address of the transmitting node (engine, transmission, instrument cluster).
   std::uint8_t source_address{0};
 
-  /// Destino, quando o PGN e enderecado (PDU1); vazio quando e difusao (PDU2).
+  /// Destination address when the PGN is peer-to-peer (PDU1); empty for broadcast (PDU2).
   std::optional<std::uint8_t> destination_address;
 };
 
-/// Um sinal decodificado: qual parametro, e o valor bruto lido do quadro.
+/// A decoded signal: which parameter and the raw value read from the frame.
 ///
-/// Nao ha escala nem unidade aqui, por decisao de dominio: `raw_value` e exatamente o que
-/// o barramento transmitiu. Converter para rpm ou grau Celsius e responsabilidade de quem
-/// consome, e faze-lo aqui perderia informacao de forma irreversivel.
+/// No scaling or unit conversion happens here by domain decision: `raw_value` is exactly
+/// what the bus transmitted. Converting to RPM or degrees Celsius belongs to the consumer,
+/// and doing so here would irreversibly lose information.
 struct DecodedSignal final {
   domain::Spn spn{0U};
   std::uint64_t raw_value{0};
+
+  /// Source Address of the node that transmitted the frame, preserved to distinguish
+  /// multiple ECUs broadcasting the same PGN on the bus (N-09).
+  std::uint8_t source_address{0};
 };
 
-/// Onde um SPN mora dentro dos oito bytes de um PGN.
+/// Location of an SPN inside the eight payload bytes of a PGN.
 struct SpnField final {
   domain::Spn spn{0U};
 
-  /// Deslocamento em bytes a partir do inicio dos dados (SPN alinhado a byte).
+  /// Byte offset from the start of the payload (byte-aligned SPN).
   std::size_t byte_offset{0};
 
-  /// Largura em bytes, lida em little-endian, como manda a J1939.
+  /// Field width in bytes, decoded in little-endian order per SAE J1939.
   std::size_t byte_length{1};
 
-  /// Nome curto do parametro, para log e diagnostico.
+  /// Short parameter name for logging and diagnostics.
   std::string_view name;
 };
 
-/// Um PGN suportado e os SPN que este projeto extrai dele.
+/// A supported PGN and the SPNs this project extracts from it.
 struct PgnDefinition final {
   std::uint32_t parameter_group_number{0};
   std::string_view name;
   std::span<const SpnField> fields;
 };
 
-/// Separa os campos do identificador de 29 bits.
+/// Splits the fields of a 29-bit J1939 identifier.
 ///
-/// A regra que engana quem le a especificacao rapido: quando o campo PDU Format e menor
-/// que 240, o quadro e enderecado e o byte seguinte e o *destino*, nao parte do PGN;
-/// a partir de 240 e difusao e o mesmo byte entra no PGN. Incluir o destino no PGN faria
-/// cada par de nos parecer um grupo de parametros diferente.
+/// Subtlety from the specification: when PDU Format is less than 240, the frame is
+/// peer-to-peer (PDU1) and the following byte is the *destination*, not part of the PGN;
+/// at 240 and above, the frame is broadcast (PDU2) and that byte is part of the PGN.
+/// Including the destination in the PGN would make every node pair look like a different
+/// parameter group.
 [[nodiscard]] auto decode_header(std::uint32_t identifier) noexcept -> J1939Header;
 
-/// Definicao de um PGN suportado, ou vazio se este projeto nao decodifica esse grupo.
+/// Returns the definition of a supported PGN, or empty if this project does not decode it.
 [[nodiscard]] auto find_pgn_definition(std::uint32_t parameter_group_number) noexcept
     -> std::optional<PgnDefinition>;
 
-/// Todos os PGN que este projeto sabe decodificar.
+/// Returns all PGNs supported by this project.
 [[nodiscard]] auto supported_pgns() noexcept -> std::span<const PgnDefinition>;
 
-/// Le o valor bruto de um campo, em little-endian.
+/// Reads the raw little-endian value of a field.
 ///
-/// Devolve vazio quando o campo nao cabe no quadro ou quando o proprio barramento marcou
-/// o parametro como indisponivel ou em erro. A J1939 reserva o topo da faixa para isso:
-/// byte mais significativo `0xFF` significa "nao disponivel" e `0xFE` significa "erro do
-/// sensor". Publicar esses codigos como medida enviaria 255 graus de temperatura para o
-/// broker toda vez que um sensor faltasse.
+/// Returns empty when the field does not fit in the payload or when the bus itself marked
+/// the parameter as unavailable or in error. J1939 reserves the top of the range for this:
+/// a most-significant byte of `0xFF` means "not available" and `0xFE` means "sensor error".
+/// Publishing those sentinels as measurements would send 255-degree temperatures to the
+/// broker whenever a sensor is absent.
 [[nodiscard]] auto read_field(std::span<const std::uint8_t> data, const SpnField& field) noexcept
     -> std::optional<std::uint64_t>;
 
-/// Decodifica um quadro inteiro nos sinais que ele carrega.
+/// Decodes an entire CAN frame into the signals it carries.
 ///
-/// Quadro de PGN desconhecido devolve lista vazia, e nao erro: um barramento real tem
-/// dezenas de grupos que este coletor nao acompanha, e tratar cada um como falha encheria
-/// o log de ruido sem nenhuma acao possivel do outro lado.
+/// Frames with an unsupported PGN return an empty list rather than an error: a real bus
+/// carries dozens of groups this collector does not track, and treating each one as a
+/// failure would flood logs with noise that nobody can act on.
 [[nodiscard]] auto decode_frame(const CanFrame& frame) -> std::vector<DecodedSignal>;
 
 } // namespace dauercollect::acquisition

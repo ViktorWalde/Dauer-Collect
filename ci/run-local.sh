@@ -1,33 +1,34 @@
 #!/usr/bin/env bash
 #
-# Roda jobs da CI dentro da imagem fixada (ci/image). E o mesmo ponto de entrada no host e no
-# GitHub Actions: o workflow so constroi a imagem e chama este script. Por isso nao existe
-# "passa aqui e reprova la" por diferenca de toolchain ou de passo.
+# Runs CI jobs inside the pinned image (ci/image). This is the single entry point on both
+# developer hosts and GitHub Actions: workflows only build the image and call this script,
+# eliminating "works locally, fails in CI" caused by toolchain or step drift.
 #
-# Uso:
-#   ci/run-local.sh quick            # static + gcc-debug: antes de cada push
-#   ci/run-local.sh pr               # exatamente o conjunto do PR
-#   ci/run-local.sh nightly          # pr + caca a teste intermitente
-#   ci/run-local.sh asan valgrind    # jobs avulsos, nessa ordem
+# Usage:
+#   ci/run-local.sh quick            # static + gcc-debug: before every push
+#   ci/run-local.sh pr               # exact PR job set
+#   ci/run-local.sh nightly          # pr + flaky test hunt
+#   ci/run-local.sh asan valgrind    # individual jobs, in order
 #
-# Jobs:   static gcc-debug clang-debug gcc-release asan hardened valgrind coverage mqtt flaky
-# Nomes antigos do scripts/ci-local.sh continuam aceitos: debug debug-clang release
+# Jobs:   static gcc-debug clang-debug gcc-release asan hardened valgrind coverage mqtt flaky package
+# Legacy names from scripts/ci-local.sh remain accepted: debug debug-clang release
 # sanitizers gates.
 #
-# Variaveis:
-#   CI_IMAGE             nome da imagem (padrao: dauercollect-ci:<hash do ci/image>)
-#   CI_SKIP_IMAGE_BUILD  1 = a imagem ja existe (o Actions a constroi com cache proprio)
-#   CI_CACHE             1 = ccache e cache do clang-tidy em build/ci-cache (padrao: 1 local,
-#                        0 no GitHub Actions e no grupo `nightly`, que sempre parte do zero)
-#   FLAKY_REPEAT         repeticoes por teste no job `flaky` (padrao 50)
-#   CI_CPUS, CI_MEM_MB, CI_SLOT_MB, CI_SAMPLE_SECONDS: orcamento, ver ci/jobserver.sh
+# Environment variables:
+#   CI_IMAGE             image name (default: dauercollect-ci:<hash of ci/image>)
+#   CI_SKIP_IMAGE_BUILD  1 = image already exists (Actions builds it with its own cache)
+#   CI_CACHE             1 = ccache and clang-tidy cache in build/ci-cache (default: 1 local,
+#                        0 on GitHub Actions and in `nightly`, which always build from scratch)
+#   FLAKY_REPEAT         repetitions per test in the `flaky` job (default 50)
+#   CI_CPUS, CI_MEM_MB, CI_SLOT_MB, CI_SAMPLE_SECONDS: resource budget, see ci/jobserver.sh
 #
-# Os jobs pedidos rodam ao mesmo tempo, dentro de um orcamento unico de CPU e RAM que se
-# adapta a carga da maquina (ci/jobserver.sh). Com mais de um job, a saida de cada um vai para
-# build/ci-out/<job>/job.log, e a tela mostra inicio, fim e o fim do log de quem reprovou.
+# Requested jobs run concurrently within a single CPU and RAM budget that adapts to host
+# load (ci/jobserver.sh). When running multiple jobs, each job's output goes to
+# build/ci-out/<job>/job.log, and the terminal shows start, finish, and the tail of any
+# failing job's log.
 #
-# A arvore de trabalho entra no container por tar, sem build/ nem .git/: o container nunca
-# escreve no build/ do host -- so em build/ci-out/<job>, onde ficam os relatorios.
+# The working tree enters the container via tar, excluding build/ and .git/: the container
+# never writes to the host's build/ -- only to build/ci-out/<job> where reports live.
 
 set -euo pipefail
 
@@ -43,18 +44,18 @@ readonly CACHE_DIR="${REPOSITORY_ROOT}/build/ci-cache"
 # shellcheck source=jobserver.sh
 source "${REPOSITORY_ROOT}/ci/jobserver.sh"
 
-readonly ALL_JOBS=(static gcc-debug clang-debug gcc-release asan hardened valgrind coverage mqtt flaky)
+readonly ALL_JOBS=(static gcc-debug clang-debug gcc-release asan hardened valgrind coverage mqtt flaky package)
 readonly PR_JOBS=(static gcc-debug clang-debug gcc-release asan hardened valgrind coverage mqtt)
 readonly QUICK_JOBS=(static gcc-debug)
 
 log() { printf '\n== %s ==\n' "$*"; }
 fail() {
-  printf 'FALHOU: %s\n' "$*" >&2
+  printf 'FAILED: %s\n' "$*" >&2
   exit 1
 }
 
-# Nome da imagem derivado do conteudo de ci/image: mudar Dockerfile ou pinos gera imagem nova
-# sozinho, sem ninguem precisar lembrar de reconstruir.
+# Image tag derived from ci/image contents: editing Dockerfile or pins automatically triggers
+# a new image without requiring anyone to remember to rebuild.
 image_name() {
   if [[ -n "${CI_IMAGE:-}" ]]; then
     printf '%s' "$CI_IMAGE"
@@ -93,23 +94,23 @@ expand_jobs() {
 
 ensure_image() {
   if [[ "${CI_SKIP_IMAGE_BUILD:-0}" == "1" ]]; then
-    docker image inspect "$IMAGE" >/dev/null 2>&1 || fail "imagem '$IMAGE' nao existe e CI_SKIP_IMAGE_BUILD=1"
+    docker image inspect "$IMAGE" >/dev/null 2>&1 || fail "image '$IMAGE' does not exist and CI_SKIP_IMAGE_BUILD=1"
     return
   fi
   if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    log "construindo ${IMAGE} (so quando ci/image muda)"
+    log "building ${IMAGE} (only when ci/image changes)"
     docker build --quiet --tag "$IMAGE" "${REPOSITORY_ROOT}/ci/image" >/dev/null
   fi
 }
 
-# Executa um comando na imagem, como o usuario do host, sobre uma copia da arvore.
+# Run a command inside the image as the host user over a copy of the working tree.
 #
-# Falha como caso padrao:
-# - todo container fica sob dauerci.slice (e o que o orcamento mede) e com teto de memoria:
-#   um job descontrolado morre sozinho, em vez de levar o host ao OOM;
-# - --oom-score-adj positivo: se faltar memoria no host mesmo assim, o kernel mata a CI antes
-#   do editor de quem esta programando;
-# - nome previsivel, para a limpeza achar o container se o script for interrompido.
+# Failure-safe defaults:
+# - every container runs under dauerci.slice (what the budget measures) with a memory cap,
+#   so a runaway job dies on its own instead of driving the host into OOM;
+# - positive --oom-score-adj: if the host still runs low on memory, the kernel kills CI
+#   before the developer's editor;
+# - predictable container name so cleanup can remove it if the script is interrupted.
 run_in_image() {
   local job="$1" command="$2"
   shift 2
@@ -127,6 +128,11 @@ run_in_image() {
     cache_arguments=(--volume "${CACHE_DIR}:/cache" --env CI_CACHE_DIR=/cache)
   fi
 
+  local release_arguments=()
+  [[ -n "${RELEASE_VERSION:-}" ]] && release_arguments+=(--env "RELEASE_VERSION=${RELEASE_VERSION}")
+  [[ -n "${RELEASE_COMMIT:-}" ]] && release_arguments+=(--env "RELEASE_COMMIT=${RELEASE_COMMIT}")
+  [[ -n "${SOURCE_DATE_EPOCH:-}" ]] && release_arguments+=(--env "SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}")
+
   docker run --rm --init "$@" \
     --name "dauerci-${job}-$$" \
     --label dauercollect-ci=1 \
@@ -141,13 +147,14 @@ run_in_image() {
     --env MAKEFLAGS="-j --jobserver-auth=fifo:/jobserver" \
     --volume "${RUN_DIR}/jobserver.fifo:/jobserver" \
     "${cache_arguments[@]}" \
+    "${release_arguments[@]}" \
     --volume "${REPOSITORY_ROOT}:/repo:ro" \
     --volume "${out}:/out" \
     "$IMAGE" \
     bash -c "
       set -euo pipefail
-      # Criado aqui, e nao por --workdir: o docker cria o --workdir como root, antes de
-      # trocar para o usuario do host, e a copia da arvore reprovaria por permissao.
+      # Created here rather than via --workdir: Docker creates --workdir as root before
+      # switching to the host user, causing the tree copy to fail with permission denied.
       mkdir -p /tmp/work
       cd /tmp/work
       tar -C /repo --exclude=./build --exclude=./.git -cf - . | tar -xf -
@@ -160,13 +167,13 @@ stop_broker() {
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
 }
 
-# Broker numa rede propria do docker, e nao na porta 1883 do host: ela costuma estar ocupada
-# na maquina de quem desenvolve (mosquitto local, bancada do vcan-demo.sh).
+# Run the broker on a dedicated Docker network rather than host port 1883, which is often
+# already in use on developer machines (local mosquitto or vcan-demo.sh bench).
 job_mqtt() {
   stop_broker
   docker network create "$NETWORK" >/dev/null
-  # EXIT, e nao RETURN: `fail` sai por `exit`, que nao dispara RETURN, e um job reprovado
-  # deixaria broker e rede rodando.
+  # EXIT rather than RETURN: `fail` exits via `exit`, which does not fire RETURN, so a
+  # failing job would leave the broker and network behind.
   trap stop_broker EXIT
   docker run -d --rm --name "$BROKER" --network "$NETWORK" --label dauercollect-ci=1 "$BROKER_IMAGE" \
     sh -c "printf 'listener 1883\nallow_anonymous true\n' > /m.conf; exec mosquitto -c /m.conf" \
@@ -189,8 +196,9 @@ run_job() {
     valgrind) run_in_image "$job" "ci/jobs/workflow.sh debug-valgrind" || fail "$job" ;;
     coverage) run_in_image coverage "ci/jobs/coverage.sh" || fail coverage ;;
     flaky) run_in_image flaky "ci/jobs/flaky.sh" || fail flaky ;;
+    package) run_in_image package "ci/jobs/package.sh" || fail package ;;
     mqtt) job_mqtt ;;
-    *) fail "job desconhecido: ${job} (jobs: ${ALL_JOBS[*]})" ;;
+    *) fail "unknown job: ${job} (jobs: ${ALL_JOBS[*]})" ;;
   esac
 }
 
@@ -199,16 +207,17 @@ elapsed() { printf '%4ss' $((SECONDS - RUN_STARTED)); }
 budget_line() {
   local slots pool memory
   read -r slots pool memory <"${RUN_DIR}/budget" 2>/dev/null || return 0
-  printf 'orcamento %s/%s CPUs, %s MiB' "$slots" "$(jobserver_cpus)" "$memory"
+  printf 'budget %s/%s CPUs, %s MiB' "$slots" "$(jobserver_cpus)" "$memory"
 }
 
 oom_kills() {
   awk '$1 == "oom_kill" { print $2 }' "${JOBSERVER_SLICE_DIR}/memory.events" 2>/dev/null || printf '0'
 }
 
-# Ordem de inicio: o job que mais demorou da ultima vez primeiro (LPT). Com tudo rodando ao
-# mesmo tempo, o tempo total e o do job mais longo; comecar por ele encurta a cauda. Duracoes
-# com e sem cache ficam separadas: com cache um job leva segundos, sem cache, minutos.
+# Launch order: longest job from the previous run first (LPT). With concurrent execution,
+# total wall time is bounded by the longest job; starting it first shortens the tail.
+# Durations with and without cache are tracked separately: cached jobs take seconds, cold
+# ones take minutes.
 durations_file() { printf '%s/durations-cache%s' "$STATE_DIR" "$CI_CACHE"; }
 
 last_duration() { awk -v j="$1" '$1 == j { print $2 }' "$(durations_file)" 2>/dev/null || true; }
@@ -232,7 +241,7 @@ cleanup() {
   trap - EXIT INT TERM
   local pid
   for pid in "${!RUNNING[@]}"; do kill "$pid" 2>/dev/null || true; done
-  # Interrompido no meio: os containers deste run nao podem ficar rodando sozinhos.
+  # Interrupted mid-run: containers from this invocation must not be left orphaned.
   local stale=()
   mapfile -t stale < <(docker ps -aq --filter "name=dauerci-.*-$$\$" 2>/dev/null || true)
   ((${#stale[@]} == 0)) || docker rm -f "${stale[@]}" >/dev/null 2>&1 || true
@@ -242,7 +251,7 @@ cleanup() {
   exit "$status"
 }
 
-# Cache local sem uso ha 30 dias sai; o ccache cuida do proprio tamanho (CCACHE_MAXSIZE).
+# Prune local tidy cache entries unused for 30 days; ccache manages its own size (CCACHE_MAXSIZE).
 prune_cache() {
   [[ -d "${CACHE_DIR}/tidy" ]] || return 0
   find "${CACHE_DIR}/tidy" -type f -mtime +30 -delete 2>/dev/null || true
@@ -256,27 +265,27 @@ main() {
   local jobs=() job
   mapfile -t jobs < <(expand_jobs "$@")
 
-  # Valida tudo antes de construir a imagem: erro de digitacao nao custa o download da
-  # toolchain.
+  # Validate all job names before building the image so a typo never triggers a toolchain
+  # download.
   for job in "${jobs[@]}"; do
-    [[ " ${ALL_JOBS[*]} " == *" ${job} "* ]] || fail "job desconhecido: ${job} (jobs: ${ALL_JOBS[*]})"
+    [[ " ${ALL_JOBS[*]} " == *" ${job} "* ]] || fail "unknown job: ${job} (jobs: ${ALL_JOBS[*]})"
   done
 
-  # Cache: ligado na maquina de quem desenvolve; desligado no Actions e no `nightly`, que
-  # provam o build a partir do zero.
+  # Cache: enabled on developer machines; disabled on GitHub Actions and `nightly`, which
+  # verify clean builds from scratch.
   local default_cache=1
   [[ "${GITHUB_ACTIONS:-}" == "true" ]] && default_cache=0
   [[ " $* " == *" nightly "* ]] && default_cache=0
   CI_CACHE="${CI_CACHE:-$default_cache}"
 
-  command -v docker >/dev/null 2>&1 || fail "docker nao encontrado no PATH"
-  docker info >/dev/null 2>&1 || fail "docker nao respondeu; o servico esta no ar e seu usuario esta no grupo 'docker'?"
+  command -v docker >/dev/null 2>&1 || fail "docker not found in PATH"
+  docker info >/dev/null 2>&1 || fail "docker did not respond; is the daemon running and is your user in the 'docker' group?"
 
-  # Uma execucao por vez: duas dividiriam o mesmo broker e somariam dois orcamentos.
+  # One run at a time: two concurrent runs would share the same broker and double the budget.
   mkdir -p "$STATE_DIR"
   exec {lock_fd}>"${STATE_DIR}/lock"
   if ! flock -n "$lock_fd"; then
-    log "outra execucao de ci/run-local.sh em andamento; aguardando ela terminar"
+    log "another ci/run-local.sh run is in progress; waiting for it to finish"
     flock "$lock_fd"
   fi
 
@@ -289,18 +298,19 @@ main() {
   trap 'exit 130' INT TERM
   RUN_STARTED=$SECONDS
   jobserver_start "${RUN_DIR}/jobserver.fifo" "$RUN_DIR"
-  log "imagem ${IMAGE}; $(budget_line); cache $([[ $CI_CACHE == 1 ]] && printf ligado || printf desligado)"
+  log "image ${IMAGE}; $(budget_line); cache $([[ $CI_CACHE == 1 ]] && printf on || printf off)"
 
   local oom_before
   oom_before=$(oom_kills)
 
-  # Um job so: saida ao vivo na tela (e o caso do GitHub Actions, um job por runner).
+  # Single job: stream output live to the terminal (this is also the GitHub Actions case,
+  # one job per runner).
   if ((${#jobs[@]} == 1)); then
     read -r -N 1 -u "$JOBSERVER_FD" _
     log "job ${jobs[0]}"
     run_job "${jobs[0]}"
     printf '+' >&"$JOBSERVER_FD"
-    log "todos os jobs passaram: ${jobs[*]} ($(elapsed))"
+    log "all jobs passed: ${jobs[*]} ($(elapsed))"
     return 0
   fi
 
@@ -309,7 +319,7 @@ main() {
   declare -A started_at=()
 
   while ((${#pending[@]} > 0 || ${#RUNNING[@]} > 0)); do
-    # Recolhe quem terminou.
+    # Reap completed jobs.
     for pid in "${!RUNNING[@]}"; do
       kill -0 "$pid" 2>/dev/null && continue
       job="${RUNNING[$pid]}"
@@ -323,7 +333,7 @@ main() {
         record_duration "$job" "$took"
       else
         failed+=("$job")
-        printf '[%s] FALHOU  %-12s %4ss  log: build/ci-out/%s/job.log\n' "$(elapsed)" "$job" "$took" "$job"
+        printf '[%s] FAILED  %-12s %4ss  log: build/ci-out/%s/job.log\n' "$(elapsed)" "$job" "$took" "$job"
         tail -n 40 "${REPOSITORY_ROOT}/build/ci-out/${job}.log" 2>/dev/null | sed 's/^/    | /'
       fi
     done
@@ -333,32 +343,32 @@ main() {
       continue
     fi
 
-    # Admissao so com capacidade ociosa: depois de iniciar um job longo, espera
-    # CI_ADMIT_SECONDS para o ninja dele pegar os tokens que quiser, e so entao oferece o que
-    # sobrou ao proximo. Sem isso, os nove jobs pegam um token cada no mesmo instante e o job mais
-    # longo (o clang-tidy do `static`, ~380 CPU-s) fica com as sobras e vira a cauda: medido,
-    # 118 s contra 107 s em sequencia.
+    # Admit new jobs only when capacity is idle: after launching a long job, wait
+    # CI_ADMIT_SECONDS so its ninja can grab the tokens it needs before offering leftovers
+    # to the next job. Without this, all nine jobs grab one token simultaneously and the
+    # longest job (`static` clang-tidy, ~380 CPU-s) gets starved into the tail: measured
+    # 118 s vs 107 s sequentially.
     if (($(now_usec) < admit_after)); then
       sleep 0.2
       continue
     fi
 
-    # Um token por job iniciado: e o slot implicito do ninja daquele job.
+    # One token per launched job: this is the implicit slot for that job's ninja.
     if read -r -N 1 -t 0.5 -u "$JOBSERVER_FD" _; then
       idle=0
       job="${pending[0]}"
       pending=("${pending[@]:1}")
       started_at[$job]=$SECONDS
-      # O log fica fora de build/ci-out/<job>, que o proprio job apaga e recria ao iniciar;
-      # e copiado para la no fim.
+      # Store the log outside build/ci-out/<job>, which the job itself wipes and recreates on
+      # startup, then copy it inside at the end.
       ( run_job "$job" >"${REPOSITORY_ROOT}/build/ci-out/${job}.log" 2>&1
         status=$?
         cp "${REPOSITORY_ROOT}/build/ci-out/${job}.log" "${REPOSITORY_ROOT}/build/ci-out/${job}/job.log" 2>/dev/null || true
         exit "$status" ) &
       RUNNING[$!]="$job"
-      # Espera longa so atras de job longo (>= 20 s na ultima vez, ou nunca medido): e ele que
-      # precisa encher a maquina. Atras de job curto -- o caso comum com cache quente --, 2 s
-      # por job somariam mais que os proprios jobs.
+      # Apply the longer admission delay only after a long job (>= 20 s last time, or never
+      # measured): that is the one that needs to saturate the machine. After a short job --
+      # the common warm-cache case -- 2 s per job would add up to more than the jobs themselves.
       local last
       last=$(last_duration "$job")
       if [[ -z "$last" ]] || ((last >= 20)); then
@@ -366,13 +376,13 @@ main() {
       else
         admit_after=$(($(now_usec) + 300000))
       fi
-      printf '[%s] inicio  %-12s %s\n' "$(elapsed)" "$job" "$(budget_line)"
+      printf '[%s] start   %-12s %s\n' "$(elapsed)" "$job" "$(budget_line)"
     elif ((${#RUNNING[@]} == 0)); then
-      # Nada rodando e nenhum token: tokens se perderam com algum processo morto por SIGKILL.
-      # Com nada em uso, o monitor pode recriar o pool inteiro sem duplicar ninguem.
+      # Nothing running and no tokens left: tokens were lost when a process was SIGKILLed.
+      # With nothing in flight, the monitor can safely rebuild the entire pool.
       idle=$((idle + 1))
       if ((idle >= 4)); then
-        log "tokens do jobserver perdidos (processo morto?); recriando o pool"
+        log "jobserver tokens lost (killed process?); recreating pool"
         touch "${RUN_DIR}/reset"
         idle=0
       fi
@@ -382,14 +392,14 @@ main() {
   local oom_after
   oom_after=$(oom_kills)
   if ((oom_after > oom_before)); then
-    printf 'ATENCAO: %s processo(s) da CI morto(s) por falta de memoria (OOM) nesta execucao.\n' \
+    printf 'WARNING: %s CI process(es) killed by out-of-memory (OOM) during this run.\n' \
       $((oom_after - oom_before)) >&2
   fi
 
   if ((${#failed[@]} > 0)); then
-    fail "jobs reprovados: ${failed[*]} ($(elapsed)); logs em build/ci-out/<job>/job.log"
+    fail "failed jobs: ${failed[*]} ($(elapsed)); logs in build/ci-out/<job>/job.log"
   fi
-  log "todos os jobs passaram: ${jobs[*]} ($(elapsed))"
+  log "all jobs passed: ${jobs[*]} ($(elapsed))"
 }
 
 main "$@"

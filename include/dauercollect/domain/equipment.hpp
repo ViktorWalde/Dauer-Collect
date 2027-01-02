@@ -1,30 +1,37 @@
 #pragma once
 
+/// Responsibility: Enforce a safe ASCII identifier alphabet for fleet and equipment names so
+/// MQTT topics and JSON fields never require escaping or risk wildcard injection.
+/// Role: specialist
+/// Orchestrated by: domain/reading, domain/sequence_generator, acquisition, serialization, app
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Domain
+
 #include <string>
 
 namespace dauercollect::domain {
 
-/// Identidade de um equipamento dentro de uma frota (fazenda/frota + equipamento).
+/// Identity of a piece of equipment within a fleet (farm/fleet + equipment).
 ///
-/// Responsabilidade: garantir uma identidade valida para compor topico de uplink.
-/// Invariantes, validados na construcao: `fleet` e `id` nao sao vazios e usam apenas
-/// letras ASCII, digitos, `-`, `_` e `.`. Construir com dado invalido lanca
-/// `std::invalid_argument` (erro de dado externo, nao de programacao).
+/// Invariants, validated on construction: `fleet` and `id` are non-empty and contain only
+/// ASCII letters, digits, `-`, `_`, and `.`. Constructing with invalid data throws
+/// `std::invalid_argument` (external input error, not a programming error).
 ///
-/// A restricao de alfabeto nao e purismo: a identidade vira segmento de topico MQTT e
-/// valor dentro de um registro JSON. `/` quebraria a hierarquia do topico, `+` e `#`
-/// transformariam a publicacao em curinga de assinatura, e aspas, barra invertida ou
-/// caractere de controle exigiriam escape em toda camada que tocasse o nome. Restringir
-/// na fronteira do dominio resolve os tres problemas em um lugar so.
+/// The alphabet restriction is not pedantry: the identity becomes an MQTT topic segment and
+/// a value inside a JSON record. `/` would break the topic hierarchy, `+` and `#` would turn
+/// a publish into a subscription wildcard, and quotes, backslashes, or control characters
+/// would require escaping in every layer that touches the name. Restricting at the domain
+/// boundary solves all three problems in one place.
 class Equipment final {
 public:
-  /// Lanca `std::invalid_argument` se `fleet`/`id` for vazio ou tiver caractere proibido.
+  /// Throws `std::invalid_argument` if `fleet` or `id` is empty or contains a forbidden
+  /// character.
   Equipment(std::string fleet, std::string id);
 
   [[nodiscard]] auto fleet() const noexcept -> const std::string&;
   [[nodiscard]] auto id() const noexcept -> const std::string&;
 
-  /// Segmento de topico `fleet/id`, seguro por construcao (partes nao contem `/`).
+  /// Topic segment `fleet/id`, safe by construction (neither part contains `/`).
   [[nodiscard]] auto topic_name() const -> std::string;
 
 private:
@@ -32,13 +39,13 @@ private:
   std::string id_;
 };
 
-/// Igualdade por valor: mesma frota e mesmo id.
+/// Value equality: same fleet and same id.
 [[nodiscard]] auto operator==(const Equipment& lhs, const Equipment& rhs) noexcept -> bool;
 
-/// Ordem lexicografica por `fleet`, depois por `id`.
+/// Lexicographical order by `fleet`, then by `id`.
 ///
-/// Existe para usar `Equipment` como chave de mapa ordenado (contagem de sequencia por
-/// equipamento), sem obrigar cada chamador a inventar a propria chave de string.
+/// Exists so `Equipment` can serve as an ordered map key (per-equipment sequence tracking)
+/// without forcing each caller to invent its own string key.
 [[nodiscard]] auto operator<(const Equipment& lhs, const Equipment& rhs) noexcept -> bool;
 
 } // namespace dauercollect::domain

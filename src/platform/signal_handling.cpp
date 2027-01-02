@@ -1,3 +1,10 @@
+/// Responsibility: Install async-signal-safe POSIX shutdown signal handlers (`SIGINT`,
+/// `SIGTERM`, and ignored `SIGPIPE`) and expose a process-wide shutdown flag.
+/// Role: specialist
+/// Orchestrated by: apps/dauercollect
+/// Criticality: availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Platform
+
 #include "dauercollect/platform/signal_handling.hpp"
 
 #include <csignal>
@@ -5,14 +12,14 @@
 namespace dauercollect::platform {
 namespace {
 
-/// `sig_atomic_t` volatil e o unico tipo que a linguagem garante ser seguro escrever de
-/// dentro de um tratador de sinal e ler fora dele. `std::atomic<bool>` funcionaria na
-/// pratica em Linux, mas so este tipo tem a garantia formal.
+/// Volatile `sig_atomic_t` is the only type the standard guarantees is safe to write inside
+/// a signal handler and read outside it. `std::atomic<bool>` would work in practice on
+/// Linux, but only this type carries the formal guarantee.
 ///
-/// Precisa mesmo ser um estatico de escopo de namespace, e nao um estatico local atras de
-/// um acessor: o estatico local exigiria uma chamada de funcao dentro do tratador, e nem
-/// a inicializacao de estatico local nem a chamada sao operacoes seguras em contexto de
-/// sinal. E a excecao legitima a regra de evitar variavel global mutavel.
+/// It genuinely must be a namespace-scope static rather than a function-local static behind
+/// an accessor: a function-local static requires a function call and guarded initialization,
+/// neither of which is async-signal-safe. This is a legitimate exception to avoiding mutable
+/// global variables.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 volatile std::sig_atomic_t shutdown_flag = 0;
 
@@ -27,15 +34,16 @@ auto install_shutdown_handlers() -> void {
   action.sa_handler = &handle_shutdown_signal;
   ::sigemptyset(&action.sa_mask);
 
-  // Sem SA_RESTART de proposito: o sinal deve interromper uma espera em `poll` ou `read`
-  // para que o laco perceba o pedido de parada agora, e nao no fim do proximo timeout.
+  // Deliberately omit SA_RESTART: a signal should interrupt blocking `poll` or `read` calls
+  // so the main loop observes shutdown immediately instead of waiting for the next timeout.
   action.sa_flags = 0;
 
   ::sigaction(SIGINT, &action, nullptr);
   ::sigaction(SIGTERM, &action, nullptr);
 
-  // SIGPIPE ignorado: o uplink ja usa MSG_NOSIGNAL, mas um `write` em socket fechado por
-  // qualquer outro caminho mataria o processo em vez de virar erro tratavel.
+  // Ignore SIGPIPE: uplink already uses MSG_NOSIGNAL, but a write to a closed socket along
+  // any other path would otherwise terminate the process instead of returning a handleable
+  // error.
   ::signal(SIGPIPE, SIG_IGN);
 }
 

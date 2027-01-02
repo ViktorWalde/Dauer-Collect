@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Parse canonical unsigned decimal and fixed-width hexadecimal integers
+/// without locale dependence, leading-zero ambiguity, or silent narrowing.
+/// Role: specialist
+/// Orchestrated by: serialization, queue/journal_format, app/config
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Platform
+
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -8,41 +15,40 @@
 
 namespace dauercollect::platform {
 
-/// Um numero lido do inicio de um texto, e quantos caracteres ele ocupou.
+/// An unsigned number parsed from the beginning of a text slice, along with its byte length.
 struct ScannedNumber final {
   std::uint64_t value{0};
 
-  /// Caracteres consumidos. Permite ao chamador continuar a partir daqui, sem recontar.
+  /// Number of characters consumed, letting the caller resume scanning without recounting.
   std::size_t length{0};
 };
 
-/// Le um inteiro sem sinal do inicio de `text`, na base indicada.
+/// Scans an unsigned integer from the beginning of `text` in the given base.
 ///
-/// Existe para concentrar em um lugar as tres recusas que separam "numero" de "texto que
-/// comeca com digito", e que `std::from_chars` sozinho deixa passar:
+/// Centralizes the three rejections that separate a canonical number from arbitrary text
+/// starting with a digit, which `std::from_chars` alone allows:
 ///
-/// - **sem `+` nem `-`**: sinal em campo declarado como sem sinal e dado adulterado;
-/// - **sem zero a esquerda**: `007` e `7` deveriam ser o mesmo numero, e aceitar as duas
-///   grafias no journal significaria que o mesmo registro tem duas representacoes;
-/// - **sem estouro silencioso**: valor acima de 64 bits e recusado, nao truncado.
+/// - **no `+` or `-`**: a sign on a field declared unsigned indicates tampered input;
+/// - **no leading zeros**: `007` and `7` represent the same value, and accepting both in the
+///   journal would give a single record multiple wire representations;
+/// - **no silent overflow**: values above 64 bits are rejected, not truncated.
 ///
-/// Concentra tambem a aritmetica de ponteiro que a interface de `from_chars` exige, para
-/// que ela apareca uma vez no projeto em vez de em cada ponto de leitura.
+/// Also isolates the pointer arithmetic required by `std::from_chars` to one place in the
+/// codebase instead of repeating it at every parse site.
 [[nodiscard]] auto scan_unsigned(std::string_view text, int base = 10) noexcept
     -> std::optional<ScannedNumber>;
 
-/// Le um valor hexadecimal de largura fixa, com os zeros a esquerda que ele exige.
+/// Parses a fixed-width hexadecimal value, permitting required leading zeros.
 ///
-/// Separado de `scan_unsigned` porque as regras sao opostas: num campo de largura fixa,
-/// `0000abcd` e a grafia correta, enquanto num numero decimal de registro `007` e sinal
-/// de adulteracao. Um unico leitor com as duas regras teria de escolher uma e errar a
-/// outra em silencio.
+/// Separate from `scan_unsigned` because the rules are opposite: in a fixed-width field,
+/// `0000abcd` is the canonical spelling, whereas in a decimal record field `007` signals
+/// corruption. A single parser mixing both rules would silently mishandle one of them.
 [[nodiscard]] auto parse_fixed_hex(std::string_view text, std::uint32_t& target) noexcept -> bool;
 
-/// Le um inteiro sem sinal que ocupa `text` inteiro e cabe em `Integer`.
+/// Parses an unsigned integer that spans all of `text` and fits in `Integer`.
 ///
-/// O limite por tipo nao e detalhe: uma porta de rede lida como `std::uint64_t` e depois
-/// truncada para 16 bits transformaria `--broker-port 70000` na porta 4464, sem aviso.
+/// Type bounds matter: parsing a network port as `std::uint64_t` and truncating to 16 bits
+/// would silently turn `--broker-port 70000` into port 4464.
 template <typename Integer>
 [[nodiscard]] auto parse_exact(std::string_view text, Integer& target) noexcept -> bool {
   const auto scanned = scan_unsigned(text);

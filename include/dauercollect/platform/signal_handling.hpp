@@ -1,20 +1,27 @@
 #pragma once
 
+/// Responsibility: Install async-signal-safe POSIX shutdown signal handlers (`SIGINT`,
+/// `SIGTERM`, and ignored `SIGPIPE`) and expose a process-wide shutdown flag.
+/// Role: specialist
+/// Orchestrated by: apps/dauercollect
+/// Criticality: availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Platform
+
 namespace dauercollect::platform {
 
-/// Instala o tratamento de `SIGINT` e `SIGTERM` para desligamento ordenado.
+/// Installs `SIGINT` and `SIGTERM` handlers for graceful shutdown.
 ///
-/// O tratador nao faz nada alem de marcar uma flag. Essa e a unica coisa segura de fazer
-/// dentro de um sinal: alocar memoria, escrever em stream ou gravar em arquivo de dentro
-/// do tratador pode pegar um `malloc` no meio de uma operacao e travar o processo. Quem
-/// desliga de fato e o laco principal, que consulta `shutdown_requested()` entre ciclos e
-/// termina com a fila num estado consistente.
+/// The handler does nothing beyond setting a flag. That is the only safe action inside a
+/// signal handler: allocating memory, writing to streams, or writing files from a handler
+/// can interrupt `malloc` mid-operation and deadlock the process. Actual shutdown happens in
+/// the main loop, which polls `shutdown_requested()` between cycles and exits with the queue
+/// in a consistent state.
 auto install_shutdown_handlers() -> void;
 
-/// Verdadeiro depois de o processo receber `SIGINT` ou `SIGTERM`.
+/// Returns true after the process receives `SIGINT` or `SIGTERM` (or `request_shutdown()`).
 [[nodiscard]] auto shutdown_requested() noexcept -> bool;
 
-/// Pede o desligamento sem sinal (usado por testes e por erro fatal no laco).
+/// Requests shutdown without sending a signal (used by tests and fatal loop errors).
 auto request_shutdown() noexcept -> void;
 
 } // namespace dauercollect::platform

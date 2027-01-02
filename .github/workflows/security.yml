@@ -1,8 +1,8 @@
 name: Security
 
-# CodeQL para C/C++. Excecao declarada ao principio "tudo na imagem": o CodeQL precisa
-# observar o compilador no proprio runner, e um build dentro de container ficaria invisivel
-# para ele. Por isso este job instala a toolchain no runner, como a CI antiga fazia.
+# CodeQL for C/C++. Explicit exception to the "everything inside the CI image" rule: CodeQL
+# must observe the compiler on the runner itself, so a containerized build would be opaque
+# to it. This job therefore installs the toolchain directly on the runner.
 
 on:
   push:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Instala toolchain
+      - name: Install toolchain
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build g++-14 libstdc++-14-dev
@@ -40,7 +40,7 @@ jobs:
           languages: c-cpp
           build-mode: manual
           queries: security-and-quality
-      - name: Build observado pelo CodeQL
+      - name: Build observed by CodeQL
         run: |
           cmake --preset debug
           cmake --build --preset debug

@@ -1,12 +1,12 @@
-# Supressoes do cppcheck. Uma por linha, cada uma com o motivo logo acima.
-# Supressao sem motivo nao entra: o portao vale pelo que reprova.
+# cppcheck suppressions. One per line, each with its rationale directly above.
+# No unjustified suppressions: the gate is only valuable for what it rejects.
 
-# Cabecalhos de sistema nao sao do projeto; o aviso so diz que o cppcheck seguiu sem eles.
+# System headers are outside the project; this warning only notes that cppcheck skipped them.
 missingIncludeSystem
 
-# Falso positivo do cppcheck 2.22: o construtor de Reading e declarado no header e definido
-# em src/domain/reading.cpp, onde inicializa os cinco membros; o cppcheck, olhando o header,
-# conclui que a classe nao tem construtor. Escopo restrito a este arquivo. Revisar no M1:
-# inicializador padrao nos membros tira a supressao e protege contra construtor futuro que
-# esqueca um campo.
+# cppcheck 2.22 false positive: Reading's constructor is declared in the header and defined
+# in src/domain/reading.cpp where it initializes all five members; looking only at the
+# header, cppcheck concludes the class has no constructor. Scoped to this file only. Revisit
+# in M1: default member initializers remove the suppression and protect future constructors
+# from forgetting a field.
 uninitMemberVarNoCtor:*/include/dauercollect/domain/reading.hpp

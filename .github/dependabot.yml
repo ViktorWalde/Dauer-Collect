@@ -1,7 +1,7 @@
-# Atualizacoes que chegam como PR e passam pela CI como qualquer outra mudanca.
-#   - actions: as referencias sao SHA fixo; o Dependabot troca o SHA e o comentario de versao.
-#   - docker: o digest da imagem base em ci/image/Dockerfile.
-# O snapshot do apt (UBUNTU_SNAPSHOT) e os pinos de static-tools.txt sobem a mao, por PR.
+# Automated dependency PRs that go through CI like any other change.
+#   - actions: pinned by commit SHA; Dependabot updates both the SHA and the version comment.
+#   - docker: base image digest in ci/image/Dockerfile.
+# The apt snapshot (UBUNTU_SNAPSHOT) and static-tools.txt pins are bumped manually via PR.
 version: 2
 updates:
   - package-ecosystem: github-actions

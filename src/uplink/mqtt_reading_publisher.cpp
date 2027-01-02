@@ -1,153 +1,52 @@
+/// Responsibility: Orchestrate the MQTT 3.1.1 QoS 1 publishing session by coordinating
+/// wire-format encoding (`mqtt_codec`), bounded TCP transport (`tcp_transport`), and
+/// exponential reconnect backoff (`reconnect_backoff`).
+/// Role: orchestrator
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: data, security, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section MQTT Contract
+
 #include "dauercollect/uplink/mqtt_reading_publisher.hpp"
 
 #include "dauercollect/domain/reading.hpp"
-#include "dauercollect/platform/posix_error.hpp"
 #include "dauercollect/serialization/reading_json.hpp"
 #include "dauercollect/uplink/mqtt_codec.hpp"
+#include "reconnect_backoff.hpp"
+#include "tcp_transport.hpp"
 
-#include <cerrno>
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <exception>
 #include <format>
-#include <netdb.h>
 #include <optional>
-#include <poll.h>
-#include <span>
 #include <string>
 #include <string_view>
-#include <sys/socket.h>
 #include <unistd.h>
 #include <utility>
 
 namespace dauercollect::uplink {
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = detail::SteadyClock;
 
-/// Espera o socket sinalizar alguma coisa e devolve o que ele sinalizou.
-///
-/// `poll` em vez de `SO_RCVTIMEO`: o prazo aqui e da operacao inteira (enviar, esperar o
-/// PUBACK), nao de cada chamada de socket. Com timeout por chamada, um broker que
-/// mandasse um byte por vez renovaria o prazo indefinidamente e a operacao nunca
-/// terminaria.
-///
-/// Devolve os `revents` crus, inclusive `POLLERR`, em vez de julgar sozinho se deu certo:
-/// quem espera dado trata `POLLERR` como fim de linha, mas quem espera o resultado de um
-/// `connect` precisa exatamente desse aviso para ir buscar o motivo em `SO_ERROR`.
-[[nodiscard]] auto poll_until(int descriptor, short events, Clock::time_point deadline)
-    -> std::optional<short> {
-  while (true) {
-    const auto remaining =
-        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+/// Upper bound on best-effort DISCONNECT flush during shutdown/destruction (N-09).
+constexpr std::chrono::milliseconds max_disconnect_timeout{250};
 
-    if (remaining.count() <= 0) {
-      return std::nullopt;
-    }
-
-    ::pollfd entry{};
-    entry.fd = descriptor;
-    entry.events = events;
-
-    const int ready = ::poll(&entry, 1, static_cast<int>(remaining.count()));
-
-    if (ready > 0) {
-      return entry.revents;
-    }
-
-    if (ready == 0 || errno != EINTR) {
-      return std::nullopt;
-    }
-  }
-}
-
-/// Espera o socket ficar utilizavel para transferir dados.
-[[nodiscard]] auto wait_ready(int descriptor, short events, Clock::time_point deadline) -> bool {
-  const auto revents = poll_until(descriptor, events, deadline);
-
-  return revents.has_value() && (*revents & (POLLERR | POLLHUP | POLLNVAL)) == 0;
-}
-
-[[nodiscard]] auto send_all(int descriptor, std::span<const std::uint8_t> data,
-                            Clock::time_point deadline) -> bool {
-  std::size_t sent = 0;
-
-  while (sent < data.size()) {
-    // MSG_NOSIGNAL: sem ele, escrever em conexao que o broker fechou mata o processo com
-    // SIGPIPE. O coletor precisa tratar isso como falha de publicacao, nao como morte.
-    const auto remaining = data.subspan(sent);
-    const auto result = ::send(descriptor, remaining.data(), remaining.size(), MSG_NOSIGNAL);
-
-    if (result > 0) {
-      sent += static_cast<std::size_t>(result);
-      continue;
-    }
-
-    if (result < 0 && errno == EINTR) {
-      continue;
-    }
-
-    if (result < 0 && platform::is_would_block(errno)) {
-      if (!wait_ready(descriptor, POLLOUT, deadline)) {
-        return false;
-      }
-
-      continue;
-    }
-
-    return false;
-  }
-
-  return true;
-}
-
-[[nodiscard]] auto receive_exactly(int descriptor, std::size_t count, Clock::time_point deadline)
-    -> std::optional<PacketBytes> {
-  PacketBytes buffer(count);
-  std::size_t received = 0;
-
-  while (received < count) {
-    if (!wait_ready(descriptor, POLLIN, deadline)) {
-      return std::nullopt;
-    }
-
-    const std::span<std::uint8_t> remaining = std::span{buffer}.subspan(received);
-    const auto result = ::recv(descriptor, remaining.data(), remaining.size(), 0);
-
-    if (result > 0) {
-      received += static_cast<std::size_t>(result);
-      continue;
-    }
-
-    if (result < 0 && (errno == EINTR || platform::is_would_block(errno))) {
-      continue;
-    }
-
-    // Zero significa fim de conexao: o broker fechou. Tratar como sucesso parcial deixaria
-    // o chamador esperando um pacote que nunca vem.
-    return std::nullopt;
-  }
-
-  return buffer;
-}
-
-/// Le um pacote MQTT inteiro: cabecalho fixo, varint de comprimento, corpo.
+/// Reads one bounded MQTT control packet: fixed header, remaining-length varint, and body.
 [[nodiscard]] auto receive_packet(int descriptor, Clock::time_point deadline)
     -> std::optional<PacketBytes> {
-  auto packet = receive_exactly(descriptor, 1, deadline);
+  auto packet = detail::receive_exactly(descriptor, 1, deadline);
 
   if (!packet.has_value()) {
     return std::nullopt;
   }
 
-  // O varint tem tamanho variavel, entao ele e lido byte a byte ate o bit de continuacao
-  // cair. Ler um bloco fixo consumiria bytes do proximo pacote.
   PacketBytes length_bytes;
 
   while (length_bytes.size() < 4) {
-    auto next = receive_exactly(descriptor, 1, deadline);
+    auto next = detail::receive_exactly(descriptor, 1, deadline);
 
     if (!next.has_value()) {
       return std::nullopt;
@@ -162,14 +61,15 @@ using Clock = std::chrono::steady_clock;
 
   const auto remaining = decode_remaining_length(length_bytes);
 
-  if (!remaining.has_value()) {
+  // Enforce strict incoming packet cap *before* allocating the body (N-01 / RNF-51).
+  if (!remaining.has_value() || remaining->value > detail::max_incoming_remaining_length) {
     return std::nullopt;
   }
 
   packet->insert(packet->end(), length_bytes.begin(), length_bytes.end());
 
   if (remaining->value > 0) {
-    auto body = receive_exactly(descriptor, remaining->value, deadline);
+    auto body = detail::receive_exactly(descriptor, remaining->value, deadline);
 
     if (!body.has_value()) {
       return std::nullopt;
@@ -184,20 +84,20 @@ using Clock = std::chrono::steady_clock;
 [[nodiscard]] auto describe_return_code(ConnectReturnCode code) -> std::string_view {
   switch (code) {
   case ConnectReturnCode::Accepted:
-    return "aceito";
+    return "accepted";
   case ConnectReturnCode::UnacceptableProtocolVersion:
-    return "versao de protocolo recusada";
+    return "unacceptable protocol version";
   case ConnectReturnCode::IdentifierRejected:
-    return "identificador de cliente recusado";
+    return "client identifier rejected";
   case ConnectReturnCode::ServerUnavailable:
-    return "broker indisponivel";
+    return "broker unavailable";
   case ConnectReturnCode::BadCredentials:
-    return "usuario ou senha invalidos";
+    return "bad username or password";
   case ConnectReturnCode::NotAuthorized:
-    return "nao autorizado";
+    return "not authorized";
   }
 
-  return "codigo desconhecido";
+  return "unknown return code";
 }
 
 } // namespace
@@ -216,6 +116,13 @@ auto MqttReadingPublisher::last_error() const -> const std::string& {
   return last_error_;
 }
 
+auto MqttReadingPublisher::candidate_deadline(Clock::time_point now,
+                                              Clock::time_point global_deadline,
+                                              std::size_t remaining_candidates) noexcept
+    -> Clock::time_point {
+  return detail::compute_candidate_deadline(now, global_deadline, remaining_candidates);
+}
+
 auto MqttReadingPublisher::fail(std::string reason) -> void {
   last_error_ = std::move(reason);
 
@@ -230,18 +137,18 @@ auto MqttReadingPublisher::disconnect() noexcept -> void {
     return;
   }
 
-  // Melhor esforco: se o DISCONNECT nao sair, o broker descobre pelo keep-alive. Nao ha
-  // o que tratar, e este metodo e chamado do destrutor, onde excecao seria fatal.
+  // Best-effort DISCONNECT with a short cap so destruction cannot block for `operation_timeout`
+  // when the socket send buffer is full (N-09).
+  const auto timeout = std::min(options_.operation_timeout, max_disconnect_timeout);
   const auto packet = encode_disconnect();
-  static_cast<void>(send_all(descriptor_, packet, Clock::now() + options_.operation_timeout));
+  static_cast<void>(detail::send_all(descriptor_, packet, Clock::now() + timeout));
 
   ::close(descriptor_);
   descriptor_ = -1;
 }
 
 auto MqttReadingPublisher::next_packet_identifier() noexcept -> std::uint16_t {
-  // Zero e reservado pela especificacao para "sem identificador"; a numeracao volta para
-  // 1 depois de 65535 em vez de passar por ele.
+  // Zero is reserved by MQTT 3.1.1; wrap from 65535 back to 1.
   packet_identifier_ =
       packet_identifier_ == 0xFFFFU ? 1U : static_cast<std::uint16_t>(packet_identifier_ + 1U);
 
@@ -249,81 +156,15 @@ auto MqttReadingPublisher::next_packet_identifier() noexcept -> std::uint16_t {
 }
 
 auto MqttReadingPublisher::open_connection() -> bool {
-  const auto deadline = Clock::now() + options_.connect_timeout;
-  const auto port = std::to_string(options_.port);
+  const auto global_deadline = Clock::now() + options_.connect_timeout;
+  const auto tcp_result = detail::connect_tcp(options_.host, options_.port, global_deadline);
 
-  ::addrinfo hints{};
-  hints.ai_family = AF_UNSPEC;
-  hints.ai_socktype = SOCK_STREAM;
-
-  ::addrinfo* results = nullptr;
-  const int lookup = ::getaddrinfo(options_.host.c_str(), port.c_str(), &hints, &results);
-
-  if (lookup != 0) {
-    fail(std::format("resolucao de '{}' falhou: {}", options_.host, ::gai_strerror(lookup)));
+  if (tcp_result.descriptor < 0) {
+    fail(tcp_result.error);
     return false;
   }
 
-  int connected = -1;
-
-  // Percorre todos os enderecos devolvidos, e nao so o primeiro: um host com IPv6 e IPv4
-  // pode ter o registro IPv6 sem rota, e parar no primeiro deixaria o coletor offline em
-  // uma rede perfeitamente funcional.
-  for (const ::addrinfo* candidate = results; candidate != nullptr;
-       candidate = candidate->ai_next) {
-    // Socket nao bloqueante desde a criacao. Um `connect` bloqueante em host sem rota so
-    // desiste depois do timeout do TCP, da ordem de dois minutos: o coletor pararia de
-    // coletar durante esse tempo, e o prazo configurado aqui nao valeria nada.
-    const int descriptor =
-        ::socket(candidate->ai_family, candidate->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK,
-                 candidate->ai_protocol);
-
-    if (descriptor < 0) {
-      continue;
-    }
-
-    if (::connect(descriptor, candidate->ai_addr, candidate->ai_addrlen) == 0) {
-      connected = descriptor;
-      break;
-    }
-
-    // EINPROGRESS nao e erro: o handshake continua em segundo plano e o socket sinaliza
-    // quando termina. O resultado real esta em SO_ERROR, e nao no `revents` -- um socket
-    // que "sinalizou" pode ter falhado com conexao recusada.
-    if (errno == EINPROGRESS) {
-      int socket_error = ETIMEDOUT;
-
-      if (poll_until(descriptor, POLLOUT, deadline).has_value()) {
-        ::socklen_t error_size = sizeof(socket_error);
-
-        if (::getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &socket_error, &error_size) != 0) {
-          socket_error = errno;
-        }
-      }
-
-      if (socket_error == 0) {
-        connected = descriptor;
-        break;
-      }
-
-      // Sem isto, `errno` continuaria com o EINPROGRESS da chamada anterior e o log diria
-      // "operacao em andamento" para uma conexao que foi recusada -- a mensagem mandaria
-      // quem estivesse diagnosticando procurar rede lenta em vez de broker parado.
-      errno = socket_error;
-    }
-
-    ::close(descriptor);
-  }
-
-  ::freeaddrinfo(results);
-
-  if (connected < 0) {
-    fail(std::format("conexao com {}:{} falhou: {}", options_.host, options_.port,
-                     std::strerror(errno)));
-    return false;
-  }
-
-  descriptor_ = connected;
+  descriptor_ = tcp_result.descriptor;
 
   ConnectOptions connect_options;
   connect_options.client_id = options_.client_id;
@@ -333,27 +174,28 @@ auto MqttReadingPublisher::open_connection() -> bool {
 
   const auto connect_packet = encode_connect(connect_options);
 
-  if (!send_all(descriptor_, connect_packet, deadline)) {
-    fail(std::format("envio do CONNECT para {}:{} falhou", options_.host, options_.port));
+  if (!detail::send_all(descriptor_, connect_packet, global_deadline)) {
+    fail(std::format("sending CONNECT to {}:{} failed", options_.host, options_.port));
     return false;
   }
 
-  const auto response = receive_packet(descriptor_, deadline);
+  const auto response = receive_packet(descriptor_, global_deadline);
 
   if (!response.has_value()) {
-    fail(std::format("CONNACK de {}:{} nao chegou no prazo", options_.host, options_.port));
+    fail(
+        std::format("CONNACK from {}:{} timed out or was malformed", options_.host, options_.port));
     return false;
   }
 
   const auto return_code = decode_connack(*response);
 
   if (!return_code.has_value()) {
-    fail("resposta ao CONNECT nao e um CONNACK valido");
+    fail("response to CONNECT is not a valid CONNACK");
     return false;
   }
 
   if (*return_code != ConnectReturnCode::Accepted) {
-    fail(std::format("broker recusou a conexao: {}", describe_return_code(*return_code)));
+    fail(std::format("broker rejected connection: {}", describe_return_code(*return_code)));
     return false;
   }
 
@@ -363,7 +205,30 @@ auto MqttReadingPublisher::open_connection() -> bool {
 }
 
 auto MqttReadingPublisher::ensure_connected() -> bool {
-  return is_connected() || open_connection();
+  if (is_connected()) {
+    return true;
+  }
+
+  if (consecutive_connect_failures_ > 0 && Clock::now() < next_connect_attempt_) {
+    return false;
+  }
+
+  if (open_connection()) {
+    consecutive_connect_failures_ = 0;
+    next_connect_attempt_ = Clock::time_point{};
+    return true;
+  }
+
+  ++consecutive_connect_failures_;
+  const detail::ReconnectBackoffConfig backoff_config{
+      .base_delay = options_.reconnect_base_delay,
+      .max_delay = options_.reconnect_max_delay,
+      .jitter_percent = options_.reconnect_jitter_percent,
+  };
+  next_connect_attempt_ =
+      Clock::now() +
+      detail::next_reconnect_delay(backoff_config, consecutive_connect_failures_, jitter_state_);
+  return false;
 }
 
 auto MqttReadingPublisher::publish(const domain::Reading& reading) -> bool {
@@ -377,24 +242,22 @@ auto MqttReadingPublisher::publish(const domain::Reading& reading) -> bool {
     const auto packet =
         encode_publish(reading.mqtt_topic(), serialization::to_mqtt_payload(reading), identifier);
 
-    if (!send_all(descriptor_, packet, deadline)) {
-      fail(std::format("envio do PUBLISH para {}:{} falhou", options_.host, options_.port));
+    if (!detail::send_all(descriptor_, packet, deadline)) {
+      fail(std::format("sending PUBLISH to {}:{} failed", options_.host, options_.port));
       return false;
     }
 
-    // Espera o PUBACK *deste* pacote. Aceitar qualquer PUBACK confirmaria uma leitura
-    // pela entrega de outra, e a fila descartaria algo que o broker nunca recebeu.
     const auto response = receive_packet(descriptor_, deadline);
 
     if (!response.has_value()) {
-      fail("PUBACK nao chegou no prazo");
+      fail("PUBACK timed out or was malformed");
       return false;
     }
 
     const auto acknowledged = decode_puback(*response);
 
     if (!acknowledged.has_value() || *acknowledged != identifier) {
-      fail("PUBACK fora de ordem ou malformado");
+      fail("PUBACK out of order or malformed");
       return false;
     }
 
@@ -402,27 +265,21 @@ auto MqttReadingPublisher::publish(const domain::Reading& reading) -> bool {
     last_error_.clear();
     return true;
   } catch (const std::exception& error) {
-    // Rede ruim nao pode derrubar o coletor. Traduzir qualquer excecao inesperada em
-    // "nao publicou" mantem a leitura na fila, que e o comportamento seguro.
-    fail(std::format("erro inesperado ao publicar: {}", error.what()));
+    // Network or codec errors must never terminate the collector; returning false keeps the
+    // reading queued durably.
+    fail(std::format("unexpected error while publishing: {}", error.what()));
     return false;
   }
 }
 
 auto MqttReadingPublisher::keep_alive() -> bool {
   try {
-    // Sem conexao nao ha sessao a manter, e abrir uma so para pingar gastaria rede para
-    // sustentar um canal que nenhuma leitura esta esperando. Quem conecta e `publish`,
-    // quando de fato existe algo a entregar.
     if (!is_connected() || options_.keep_alive_seconds == 0) {
       return true;
     }
 
-    // Metade do prazo, e nao o prazo inteiro: o ping precisa *chegar* antes de o broker
-    // desistir, e a folga cobre a viagem de rede e um ciclo atrasado do laco. A
-    // especificacao da ao broker o direito de derrubar a partir de uma vez e meia o
-    // keep-alive; mirar no limite seria apostar na latencia.
-    const auto interval = std::chrono::seconds{options_.keep_alive_seconds} / 2;
+    // Half the advertised keep-alive interval in milliseconds (N-09) so `1s` yields 500ms.
+    const auto interval = std::chrono::milliseconds{options_.keep_alive_seconds} * 500;
 
     if (Clock::now() - last_activity_ < interval) {
       return true;
@@ -431,17 +288,15 @@ auto MqttReadingPublisher::keep_alive() -> bool {
     const auto deadline = Clock::now() + options_.operation_timeout;
     const auto packet = encode_pingreq();
 
-    if (!send_all(descriptor_, packet, deadline)) {
-      fail(std::format("envio do PINGREQ para {}:{} falhou", options_.host, options_.port));
+    if (!detail::send_all(descriptor_, packet, deadline)) {
+      fail(std::format("sending PINGREQ to {}:{} failed", options_.host, options_.port));
       return false;
     }
 
-    // A resposta e conferida, e nao apenas aguardada: um broker que devolvesse outro
-    // pacote deixaria um byte orfao no fluxo, e o proximo PUBACK seria lido deslocado.
     const auto response = receive_packet(descriptor_, deadline);
 
     if (!response.has_value() || !is_pingresp(*response)) {
-      fail("PINGRESP nao chegou no prazo ou veio malformado");
+      fail("PINGRESP timed out or was malformed");
       return false;
     }
 
@@ -449,7 +304,7 @@ auto MqttReadingPublisher::keep_alive() -> bool {
     last_error_.clear();
     return true;
   } catch (const std::exception& error) {
-    fail(std::format("erro inesperado ao manter a sessao: {}", error.what()));
+    fail(std::format("unexpected error during keep-alive: {}", error.what()));
     return false;
   }
 }

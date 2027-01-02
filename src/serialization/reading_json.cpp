@@ -1,3 +1,10 @@
+/// Responsibility: Serialize readings to the MQTT JSON payload and journal record wire
+/// formats and strictly parse journal records back into validated domain readings.
+/// Role: specialist
+/// Orchestrated by: queue, uplink
+/// Criticality: data, security [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Serialization
+
 #include "dauercollect/serialization/reading_json.hpp"
 
 #include "dauercollect/domain/equipment.hpp"
@@ -19,11 +26,11 @@
 namespace dauercollect::serialization {
 namespace {
 
-/// Leitor sequencial do formato de registro da fila.
+/// Sequential scanner for the journal record format.
 ///
-/// Mantem posicao propria em vez de devolver sub-views encadeadas: cada `read_*` avanca
-/// o cursor e devolve vazio na primeira divergencia, e o chamador so precisa checar o
-/// resultado, nunca recalcular offset.
+/// Tracks its own cursor instead of returning chained sub-views: each `read_*` advances the
+/// cursor and returns empty on the first mismatch, so callers only check the result and
+/// never recompute offsets.
 class RecordScanner final {
 public:
   explicit RecordScanner(std::string_view text) noexcept : text_{text} {}
@@ -34,7 +41,7 @@ public:
     }
   }
 
-  /// Consome exatamente `expected`, se for o proximo caractere significativo.
+  /// Consumes `expected` if it is the next non-whitespace character.
   [[nodiscard]] auto consume(char expected) noexcept -> bool {
     skip_whitespace();
 
@@ -46,7 +53,7 @@ public:
     return true;
   }
 
-  /// String JSON simples: sem escape, sem caractere de controle.
+  /// Simple JSON string: no escape sequences, no control characters.
   [[nodiscard]] auto read_string() -> std::optional<std::string> {
     if (!consume('"')) {
       return std::nullopt;
@@ -57,9 +64,9 @@ public:
     while (position_ < text_.size() && text_[position_] != '"') {
       const char character = text_[position_];
 
-      // Um `\` aqui significa que a linha nao foi escrita por este projeto (o dominio
-      // proibe o caractere na identidade). Tratar como corrupcao e mais seguro do que
-      // implementar um desescape que nunca teria entrada legitima para exercitar.
+      // A `\` here means the line was not written by this project (the domain forbids it in
+      // identifiers). Treating it as corruption is safer than implementing unescaping that
+      // legitimate inputs would never exercise.
       if (character == '\\' || static_cast<unsigned char>(character) < 0x20U) {
         return std::nullopt;
       }
@@ -76,7 +83,7 @@ public:
     return value;
   }
 
-  /// Inteiro sem sinal, sem `+`, sem zero a esquerda, sem parte fracionaria.
+  /// Unsigned integer with no `+`, no leading zeros, and no fractional or exponent suffix.
   [[nodiscard]] auto read_unsigned() noexcept -> std::optional<std::uint64_t> {
     skip_whitespace();
 
@@ -96,7 +103,7 @@ public:
     return scanned->value;
   }
 
-  /// Verdadeiro quando so resta espaco em branco.
+  /// Returns true when only trailing whitespace remains.
   [[nodiscard]] auto at_end() noexcept -> bool {
     skip_whitespace();
     return position_ >= text_.size();
@@ -111,7 +118,7 @@ private:
   std::size_t position_{0};
 };
 
-/// Campos crus de um registro, antes de virarem tipos de dominio.
+/// Raw parsed fields of a record prior to domain type construction.
 struct RecordFields final {
   std::optional<std::string> fleet;
   std::optional<std::string> equipment;
@@ -121,11 +128,11 @@ struct RecordFields final {
   std::optional<std::uint64_t> sequence;
 };
 
-/// Guarda um campo; recusa a chave repetida em vez de deixar a ultima ocorrencia vencer.
+/// Stores a field, rejecting duplicate keys instead of letting the last occurrence win.
 template <typename Field, typename Value>
 [[nodiscard]] auto store(Field& field, Value&& value) -> bool {
-  // Valor ausente e chave repetida sao a mesma resposta: parar na primeira divergencia,
-  // em vez de deixar a ultima ocorrencia vencer ou adiar a falha para o fim.
+  // Missing value and duplicate key yield the same result: fail on the first mismatch
+  // instead of letting the last occurrence win or deferring failure to the end.
   if (field.has_value() || !value.has_value()) {
     return false;
   }
@@ -165,9 +172,8 @@ template <typename Field, typename Value>
     return store(fields.sequence, scanner.read_unsigned());
   }
 
-  // Chave desconhecida nao e ignorada: em um formato que so este projeto escreve, ela
-  // indica versao diferente ou adulteracao, e seguir em frente publicaria um dado que
-  // ninguem validou.
+  // Unknown keys are not ignored: in a format written exclusively by this project, they
+  // indicate a version mismatch or tampering, and continuing would publish unvalidated data.
   return false;
 }
 
@@ -180,9 +186,9 @@ auto to_mqtt_payload(const domain::Reading& reading) -> std::string {
 }
 
 auto to_journal_record(const domain::Reading& reading) -> std::string {
-  // Sem escape de string: `Equipment` so aceita `[A-Za-z0-9._-]`, e o timestamp vem de
-  // `format_iso8601_utc`. A seguranca do JSON vem do invariante do dominio, validado uma
-  // vez na construcao, em vez de um escape repetido em cada gravacao.
+  // No string escaping needed: `Equipment` only allows `[A-Za-z0-9._-]`, and the timestamp
+  // comes from `format_iso8601_utc`. JSON safety follows from domain invariants validated
+  // once at construction instead of repeated escaping on every write.
   return std::format(
       R"({{"fleet":"{}","equipment":"{}","spn":{},"raw_value":{},"timestamp":"{}","sequence":{}}})",
       reading.equipment().fleet(), reading.equipment().id(), reading.spn().value(),
@@ -211,9 +217,9 @@ auto parse_journal_record(std::string_view record) -> std::optional<domain::Read
     return std::nullopt;
   }
 
-  // Cada campo e conferido aqui, e nao dentro de um auxiliar: um `has_all_fields()`
-  // separado esconderia a garantia do compilador e das ferramentas de analise, que
-  // deixariam de enxergar a ligacao entre a checagem e os acessos logo abaixo.
+  // Check every field explicitly here rather than in a helper: a separate `has_all_fields()`
+  // would obscure the guarantee from the compiler and static analyzers when accessing
+  // `.value()` immediately below.
   if (!fields.fleet.has_value() || !fields.equipment.has_value() || !fields.spn.has_value() ||
       !fields.raw_value.has_value() || !fields.timestamp.has_value() ||
       !fields.sequence.has_value()) {
@@ -222,7 +228,9 @@ auto parse_journal_record(std::string_view record) -> std::optional<domain::Read
 
   const auto timestamp = domain::parse_iso8601_utc(fields.timestamp.value());
 
-  if (!timestamp.has_value() ||
+  // Sequence zero is reserved for "no sequence issued" by the domain; an on-disk record with
+  // `sequence: 0` was never written by this collector and indicates corruption.
+  if (!timestamp.has_value() || fields.sequence.value() == 0 ||
       fields.spn.value() > std::numeric_limits<domain::Spn::Value>::max()) {
     return std::nullopt;
   }
@@ -236,9 +244,9 @@ auto parse_journal_record(std::string_view record) -> std::optional<domain::Read
         fields.sequence.value(),
     };
   } catch (const std::invalid_argument&) {
-    // Identidade invalida em disco e a mesma classe de problema que JSON malformado:
-    // linha corrompida. Traduzir para `nullopt` mantem o contrato "leitura ruim nao
-    // lanca", e evita que um byte trocado no arquivo derrube o coletor no boot.
+    // An invalid on-disk identity is the same class of failure as malformed JSON: a corrupt
+    // line. Translating to `nullopt` preserves the "bad record does not throw" contract and
+    // prevents a single flipped byte from crashing the collector on startup.
     return std::nullopt;
   }
 }

@@ -1,24 +1,31 @@
+/// Responsibility: Orchestrate the durable append-only reading queue by coordinating
+/// wire-format encoding/decoding (`journal_format`) and POSIX durability primitives
+/// (`journal_file`).
+/// Role: orchestrator
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: data, availability [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Durable Queue
+
 #include "dauercollect/queue/journal_reading_queue.hpp"
 
+#include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/reading.hpp"
-#include "dauercollect/platform/crc32.hpp"
-#include "dauercollect/platform/number_scanning.hpp"
+#include "dauercollect/platform/posix_error.hpp"
 #include "dauercollect/serialization/reading_json.hpp"
+#include "journal_file.hpp"
+#include "journal_format.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
-#include <cstdint>
-#include <cstring>
 #include <deque>
-#include <fcntl.h>
 #include <filesystem>
-#include <format>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -26,135 +33,31 @@
 namespace dauercollect::queue {
 namespace {
 
-/// Marca de uma leitura enfileirada; o resto da linha e o registro JSON.
-constexpr char push_marker = 'P';
-
-/// Marca de confirmacao: a primeira leitura pendente saiu da fila.
-///
-/// Nao carrega qual leitura foi confirmada porque nao precisa: o contrato da porta so
-/// permite confirmar a leitura devolvida por `peek()`, que e sempre a primeira. Guardar a
-/// leitura de novo dobraria o arquivo para repetir o que a posicao ja diz.
-constexpr char ack_marker = 'A';
-
-/// Digitos hexadecimais do CRC gravado em cada linha de `push`.
-constexpr std::size_t crc_digits = 8;
-
 constexpr std::size_t read_buffer_size = std::size_t{64} * 1024;
-
-[[nodiscard]] auto describe_errno(std::string_view action, const std::filesystem::path& path)
-    -> std::string {
-  return std::format("{} falhou em '{}': {}", action, path.string(), std::strerror(errno));
-}
-
-/// Escreve tudo, ou lanca.
-///
-/// `write` tem permissao de gravar menos bytes do que foi pedido, sem que isso seja erro.
-/// Tratar o retorno como "gravou tudo" e o jeito classico de produzir arquivo truncado
-/// que so aparece meses depois, sob carga.
-auto write_all(int descriptor, std::string_view data, const std::filesystem::path& path) -> void {
-  std::size_t written = 0;
-
-  while (written < data.size()) {
-    const auto remaining = data.substr(written);
-    const auto result = ::write(descriptor, remaining.data(), remaining.size());
-
-    if (result < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-
-      throw std::runtime_error{describe_errno("write", path)};
-    }
-
-    written += static_cast<std::size_t>(result);
-  }
-}
-
-/// Forca o `rename` da compactacao a ficar duravel.
-///
-/// Um `rename` so e visivel apos a queda se o *diretorio* tiver sido sincronizado; sem
-/// isto, a compactacao poderia deixar a fila apontando para um nome que ainda nao existe
-/// em disco.
-auto sync_directory(const std::filesystem::path& file_path) -> void {
-  const auto directory =
-      file_path.parent_path().empty() ? std::filesystem::path{"."} : file_path.parent_path();
-  const int descriptor = ::open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-
-  if (descriptor < 0) {
-    throw std::runtime_error{describe_errno("open do diretorio", directory)};
-  }
-
-  const int result = ::fsync(descriptor);
-  ::close(descriptor);
-
-  if (result != 0) {
-    throw std::runtime_error{describe_errno("fsync do diretorio", directory)};
-  }
-}
-
-[[nodiscard]] auto parse_crc(std::string_view text) noexcept -> std::optional<std::uint32_t> {
-  std::uint32_t value = 0;
-
-  // Exige os oito digitos: o CRC e gravado com largura fixa, e aceitar menos deixaria uma
-  // linha truncada no meio do campo parecer bem formada.
-  if (text.size() != crc_digits || !platform::parse_fixed_hex(text, value)) {
-    return std::nullopt;
-  }
-
-  return value;
-}
-
-/// Monta a linha de `push`: `P <crc> <json>`.
-[[nodiscard]] auto format_push_line(std::string_view payload) -> std::string {
-  return std::format("{} {:08x} {}\n", push_marker, platform::crc32(payload), payload);
-}
-
-/// Decodifica uma linha de `push`: `P <crc> <json>`.
-[[nodiscard]] auto parse_push_line(std::string_view line) -> std::optional<domain::Reading> {
-  constexpr std::size_t prefix_size = 2 + crc_digits + 1; // "P " + crc + " "
-
-  if (line.size() <= prefix_size || line[0] != push_marker || line[1] != ' ' ||
-      line[prefix_size - 1] != ' ') {
-    return std::nullopt;
-  }
-
-  const auto expected_crc = parse_crc(line.substr(2, crc_digits));
-  const auto payload = line.substr(prefix_size);
-
-  // O CRC vem antes do parse de proposito: sem ele, uma linha corrompida que por acaso
-  // continua sendo JSON valido viraria uma leitura silenciosamente errada.
-  if (!expected_crc.has_value() || platform::crc32(payload) != *expected_crc) {
-    return std::nullopt;
-  }
-
-  return serialization::parse_journal_record(payload);
-}
 
 } // namespace
 
 JournalReadingQueue::JournalReadingQueue(Options options)
-    // `options_` e inicializado antes de `descriptor_` pela ordem de declaracao na
-    // classe, entao o caminho ja esta disponivel aqui.
-    : options_{std::move(options)},
-      descriptor_{::open(options_.path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644)} {
-  if (descriptor_ < 0) {
-    throw std::runtime_error{describe_errno("open do journal", options_.path)};
-  }
-
+    : options_{std::move(options)}, lock_descriptor_{detail::acquire_journal_lock(options_.path)} {
   try {
-    // O arquivo pode ter acabado de ser criado por este `open`. Um `O_CREAT` deixa a
-    // entrada nova no cache do diretorio, nao em disco: sem este `fsync`, uma queda de
-    // energia logo apos o primeiro `push` levaria junto o proprio nome do journal, e a
-    // fila perderia leituras que ela ja tinha confirmado como duraveis. O custo e um
-    // `fsync` por abertura, e nao por registro.
+    descriptor_ = detail::open_journal_file(options_.path);
+
+    // A newly created file entry lives in the directory cache until fsynced. Syncing the
+    // parent directory on open guarantees the filename itself survives power loss after the
+    // first accepted `push`.
     if (options_.sync_on_write) {
-      sync_directory(options_.path);
+      detail::sync_directory(options_.path);
     }
 
     replay();
   } catch (...) {
-    ::close(descriptor_);
-    descriptor_ = -1;
+    if (descriptor_ >= 0) {
+      ::close(descriptor_);
+      descriptor_ = -1;
+    }
+
+    ::close(lock_descriptor_);
+    lock_descriptor_ = -1;
     throw;
   }
 }
@@ -163,24 +66,31 @@ JournalReadingQueue::~JournalReadingQueue() {
   if (descriptor_ >= 0) {
     ::close(descriptor_);
   }
+
+  if (lock_descriptor_ >= 0) {
+    ::close(lock_descriptor_);
+  }
 }
 
 auto JournalReadingQueue::append_line(char marker, std::string_view payload) const -> void {
   const std::string line =
-      marker == push_marker ? format_push_line(payload) : std::format("{}\n", marker);
+      marker == detail::push_marker ? detail::format_push_line(payload) : detail::format_ack_line();
 
-  write_all(descriptor_, line, options_.path);
+  detail::write_all(descriptor_, line, options_.path);
+  detail::sync_file(descriptor_, options_.path, options_.sync_on_write);
+}
 
-  if (options_.sync_on_write && ::fsync(descriptor_) != 0) {
-    throw std::runtime_error{describe_errno("fsync do journal", options_.path)};
-  }
+auto JournalReadingQueue::record_sequence(const domain::Equipment& equipment,
+                                          domain::Reading::Sequence sequence) -> void {
+  auto& highest = last_sequences_[equipment];
+  highest = std::max(highest, sequence);
 }
 
 auto JournalReadingQueue::push(domain::Reading reading) -> void {
-  // Grava antes de aceitar em memoria. Na ordem inversa, uma falha de disco deixaria a
-  // leitura viva apenas no processo, e a fila mentiria sobre ser duravel ate a proxima
-  // queda.
-  append_line(push_marker, serialization::to_journal_record(reading));
+  // Persist to disk before accepting in memory so a write/fsync failure never leaves a
+  // reading falsely accepted in RAM.
+  append_line(detail::push_marker, serialization::to_journal_record(reading));
+  record_sequence(reading.equipment(), reading.sequence());
   pending_.push_back(std::move(reading));
 }
 
@@ -193,14 +103,13 @@ auto JournalReadingQueue::peek() const -> std::optional<domain::Reading> {
 }
 
 auto JournalReadingQueue::ack(const domain::Reading& reading) -> void {
-  // Mesma regra da fila em memoria: so a frente sai, e so se for a mesma leitura. Um
-  // `ack` que nao casa e ignorado em vez de descartar a frente, porque descartar
-  // perderia uma leitura aceita -- o unico erro que este projeto trata como inaceitavel.
+  // Only acknowledge the front element and only if it matches `reading`, preventing
+  // out-of-order acknowledgements from silently dropping an accepted reading.
   if (pending_.empty() || !(pending_.front() == reading)) {
     return;
   }
 
-  append_line(ack_marker, {});
+  append_line(detail::ack_marker, {});
   pending_.pop_front();
   ++acks_since_compaction_;
 
@@ -217,20 +126,23 @@ auto JournalReadingQueue::recovered() const -> std::vector<domain::Reading> {
   return {pending_.begin(), pending_.end()};
 }
 
+auto JournalReadingQueue::last_sequences() const
+    -> const std::map<domain::Equipment, domain::Reading::Sequence>& {
+  return last_sequences_;
+}
+
 auto JournalReadingQueue::discarded_on_open() const noexcept -> std::size_t {
   return discarded_on_open_;
 }
 
 auto JournalReadingQueue::replay() -> void {
   if (::lseek(descriptor_, 0, SEEK_SET) < 0) {
-    throw std::runtime_error{describe_errno("lseek do journal", options_.path)};
+    throw std::runtime_error{
+        platform::format_posix_error("journal lseek", options_.path.string(), errno)};
   }
 
   std::string pending_text;
   std::array<char, read_buffer_size> buffer{};
-
-  // Deslocamento do fim da ultima linha aceita. Tudo depois dele e sobra de uma escrita
-  // interrompida (ou corrupcao) e sera cortado do arquivo.
   std::size_t valid_offset = 0;
   std::size_t acks_replayed = 0;
   bool stop_replay = false;
@@ -243,7 +155,8 @@ auto JournalReadingQueue::replay() -> void {
         continue;
       }
 
-      throw std::runtime_error{describe_errno("read do journal", options_.path)};
+      throw std::runtime_error{
+          platform::format_posix_error("journal read", options_.path.string(), errno)};
     }
 
     if (result == 0) {
@@ -261,27 +174,41 @@ auto JournalReadingQueue::replay() -> void {
         break;
       }
 
-      const std::string_view line =
-          std::string_view{pending_text}.substr(line_start, newline - line_start);
+      const std::size_t line_length = newline - line_start;
 
-      if (line.size() == 1 && line[0] == ack_marker) {
+      if (line_length > detail::max_journal_line_length) {
+        stop_replay = true;
+        break;
+      }
+
+      const std::string_view line = std::string_view{pending_text}.substr(line_start, line_length);
+
+      if (line.size() == 1 && line[0] == detail::ack_marker) {
         if (pending_.empty()) {
-          // Confirmacao sem leitura correspondente so aparece se o arquivo foi editado ou
-          // corrompido. Continuar aplicaria a marca a uma leitura errada mais adiante.
           stop_replay = true;
           break;
         }
 
         pending_.pop_front();
         ++acks_replayed;
+      } else if (!line.empty() && line[0] == detail::sequence_marker) {
+        auto watermark = detail::parse_sequence_line(line);
+
+        if (!watermark.has_value()) {
+          stop_replay = true;
+          break;
+        }
+
+        record_sequence(watermark->first, watermark->second);
       } else {
-        auto reading = parse_push_line(line);
+        auto reading = detail::parse_push_line(line);
 
         if (!reading.has_value()) {
           stop_replay = true;
           break;
         }
 
+        record_sequence(reading->equipment(), reading->sequence());
         pending_.push_back(*std::move(reading));
       }
 
@@ -294,90 +221,52 @@ auto JournalReadingQueue::replay() -> void {
     }
 
     pending_text.erase(0, line_start);
+
+    // Stop early if an unterminated line already exceeds the maximum bound (N-06).
+    if (pending_text.size() > detail::max_journal_line_length) {
+      break;
+    }
   }
 
   const auto file_size = ::lseek(descriptor_, 0, SEEK_END);
 
   if (file_size < 0) {
-    throw std::runtime_error{describe_errno("lseek do journal", options_.path)};
+    throw std::runtime_error{
+        platform::format_posix_error("journal lseek", options_.path.string(), errno)};
   }
 
   const auto file_size_bytes = static_cast<std::size_t>(file_size);
 
-  // Cortar o rabo invalido e o que torna a recuperacao idempotente: sem isso, o proximo
-  // append ficaria depois de uma linha quebrada, e toda abertura futura pararia no mesmo
-  // ponto, descartando tudo o que foi gravado depois da queda.
   if (file_size_bytes > valid_offset) {
     discarded_on_open_ = file_size_bytes - valid_offset;
-
-    if (::ftruncate(descriptor_, static_cast<::off_t>(valid_offset)) != 0) {
-      throw std::runtime_error{describe_errno("ftruncate do journal", options_.path)};
-    }
-
-    if (::lseek(descriptor_, 0, SEEK_END) < 0) {
-      throw std::runtime_error{describe_errno("lseek do journal", options_.path)};
-    }
+    detail::truncate_journal_tail(descriptor_, valid_offset, options_.path, options_.sync_on_write);
   }
 
-  // Compactar na abertura so quando ha o que compactar. As marcas de `ack` ja aplicadas
-  // sao peso morto no arquivo, e sem esta limpeza reinicios sucessivos herdariam o
-  // historico inteiro para sempre. Um journal so de pendentes ja esta na forma minima, e
-  // reescreve-lo custaria uma copia completa a cada boot sem ganhar nada.
   if (acks_replayed > 0) {
     compact();
   }
 }
 
 auto JournalReadingQueue::compact() -> void {
-  const auto temporary_path = std::filesystem::path{options_.path}.concat(".compact");
-  const int temporary_descriptor =
-      ::open(temporary_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+  const int reopened = detail::atomic_replace_journal(
+      options_.path, options_.sync_on_write,
+      [this](int temporary_descriptor, const std::filesystem::path& temporary_path) {
+        // Persist per-equipment sequence watermarks first so sequence numbering never
+        // resets to 1 even when compacting an empty queue (D-01).
+        for (const auto& [equipment, sequence] : last_sequences_) {
+          detail::write_all(temporary_descriptor, detail::format_sequence_line(equipment, sequence),
+                            temporary_path);
+        }
 
-  if (temporary_descriptor < 0) {
-    throw std::runtime_error{describe_errno("open do journal temporario", temporary_path)};
-  }
+        for (const auto& reading : pending_) {
+          detail::write_all(temporary_descriptor,
+                            detail::format_push_line(serialization::to_journal_record(reading)),
+                            temporary_path);
+        }
+      });
 
-  try {
-    for (const auto& reading : pending_) {
-      write_all(temporary_descriptor, format_push_line(serialization::to_journal_record(reading)),
-                temporary_path);
-    }
-
-    // O conteudo novo precisa estar em disco *antes* do rename. Na ordem inversa, uma
-    // queda entre as duas operacoes deixaria o nome definitivo apontando para um arquivo
-    // vazio, e a fila perderia tudo o que estava pendente.
-    if (::fsync(temporary_descriptor) != 0) {
-      throw std::runtime_error{describe_errno("fsync do journal temporario", temporary_path)};
-    }
-  } catch (...) {
-    ::close(temporary_descriptor);
-    std::filesystem::remove(temporary_path);
-    throw;
-  }
-
-  ::close(temporary_descriptor);
-
-  std::error_code error;
-  std::filesystem::rename(temporary_path, options_.path, error);
-
-  if (error) {
-    std::filesystem::remove(temporary_path);
-    throw std::runtime_error{std::format("rename do journal falhou em '{}': {}",
-                                         options_.path.string(), error.message())};
-  }
-
-  sync_directory(options_.path);
-
-  // O descritor antigo ainda aponta para o arquivo substituido (agora sem nome). Reabrir
-  // e obrigatorio: continuar escrevendo no antigo gravaria em um arquivo que ninguem mais
-  // vai ler.
   ::close(descriptor_);
-  descriptor_ = ::open(options_.path.c_str(), O_RDWR | O_APPEND | O_CLOEXEC, 0644);
-
-  if (descriptor_ < 0) {
-    throw std::runtime_error{describe_errno("reopen do journal", options_.path)};
-  }
-
+  descriptor_ = reopened;
   acks_since_compaction_ = 0;
 }
 

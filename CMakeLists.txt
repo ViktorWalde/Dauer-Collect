@@ -2,19 +2,19 @@ cmake_minimum_required(VERSION 3.25)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-# Roda antes de project(): ver o comentario dentro do modulo.
+# Runs before project(): see the comment inside the module.
 include(GccInstallDir)
 
 project(
   DauerCollect
   VERSION 0.1.0
-  DESCRIPTION "Coletor resiliente de telemetria CAN/J1939 para equipamentos agricolas"
+  DESCRIPTION "Resilient CAN/J1939 telemetry collector for agricultural machinery"
   LANGUAGES CXX
 )
 
-# Verdadeiro apenas quando este CMakeLists e a raiz do build, e falso quando o projeto e
-# consumido via add_subdirectory/FetchContent. Testes e alvos de ferramenta so fazem
-# sentido no primeiro caso; impo-los a um consumidor seria invasivo.
+# True only when this CMakeLists is the build root, and false when the project is consumed
+# via add_subdirectory/FetchContent. Tests and tooling targets only make sense in the first
+# case; forcing them on a downstream consumer would be intrusive.
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(DAUERCOLLECT_IS_TOP_LEVEL ON)
 else()
@@ -31,9 +31,9 @@ option(DAUERCOLLECT_BUILD_APP "Build the DauerCollect executable" ${DAUERCOLLECT
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Global, nao por alvo: o clangd precisa de app e testes no compile_commands.json, nao so
-# da biblioteca. Como propriedade de um unico alvo, os demais ficavam de fora do indice
-# sempre que alguem configurasse sem o preset.
+# Global, not per-target: clangd needs the app and tests in compile_commands.json, not just
+# the library. As a property on a single target, the others were left out of the index
+# whenever someone configured without a preset.
 if(DAUERCOLLECT_IS_TOP_LEVEL)
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
@@ -41,7 +41,7 @@ endif()
 if(DAUERCOLLECT_CLANG_GCC_ARG)
   message(
     STATUS
-    "Ferramentas clang alinhadas com a instalacao de GCC em ${DAUERCOLLECT_GCC_INSTALL_DIR}"
+    "Clang tools aligned with GCC installation at ${DAUERCOLLECT_GCC_INSTALL_DIR}"
   )
 endif()
 
@@ -60,9 +60,19 @@ set(
   src/platform/logging.cpp
   src/platform/number_scanning.cpp
   src/queue/in_memory_reading_queue.cpp
+  src/queue/journal_file.cpp
+  src/queue/journal_format.cpp
   src/queue/journal_reading_queue.cpp
   src/serialization/reading_json.cpp
   src/uplink/mqtt_codec.cpp
+  src/uplink/reconnect_backoff.cpp
+)
+
+set(
+  DAUERCOLLECT_INTERNAL_HEADERS
+  src/queue/journal_file.hpp
+  src/queue/journal_format.hpp
+  src/uplink/reconnect_backoff.hpp
 )
 
 set(
@@ -89,15 +99,22 @@ set(
   include/dauercollect/uplink/reading_publisher.hpp
 )
 
-# Adaptadores que so existem sobre Linux: socket CAN e socket TCP do uplink MQTT. Ficam
-# em lista separada porque o nucleo, os testes e os portoes estaticos devem continuar
-# valendo em qualquer plataforma; e o binario que perde adaptador fora do Linux, nao a
-# biblioteca inteira que perde build.
+# Linux-only adapters: CAN socket and MQTT uplink TCP socket. Kept in a separate list
+# because the core, tests, and static gates must remain valid on any platform; only the
+# adapters are omitted outside Linux, not the entire library build.
 set(
   DAUERCOLLECT_LINUX_SOURCES
+  src/acquisition/socketcan_io.cpp
   src/acquisition/socketcan_reading_source.cpp
   src/platform/signal_handling.cpp
   src/uplink/mqtt_reading_publisher.cpp
+  src/uplink/tcp_transport.cpp
+)
+
+set(
+  DAUERCOLLECT_LINUX_INTERNAL_HEADERS
+  src/acquisition/socketcan_io.hpp
+  src/uplink/tcp_transport.hpp
 )
 
 set(
@@ -111,18 +128,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(DAUERCOLLECT_HAS_LINUX_ADAPTERS ON)
   list(APPEND DAUERCOLLECT_LIBRARY_SOURCES ${DAUERCOLLECT_LINUX_SOURCES})
   list(APPEND DAUERCOLLECT_PUBLIC_HEADERS ${DAUERCOLLECT_LINUX_HEADERS})
+  list(APPEND DAUERCOLLECT_INTERNAL_HEADERS ${DAUERCOLLECT_LINUX_INTERNAL_HEADERS})
 else()
   set(DAUERCOLLECT_HAS_LINUX_ADAPTERS OFF)
   message(
     STATUS
-    "Plataforma sem SocketCAN/POSIX: adaptadores de CAN e MQTT ficam fora deste build"
+    "Platform without SocketCAN/POSIX: CAN and MQTT adapters are excluded from this build"
   )
 endif()
 
 set(DAUERCOLLECT_APP_SOURCES apps/dauercollect.cpp)
 
-# Um executavel por area, e nao um binario unico: a falha aponta a camada antes de abrir
-# a saida, e `ctest -L` roda so o que interessa durante o desenvolvimento.
+# One executable per area rather than a single monolithic binary: failures pinpoint the
+# layer before even opening the output, and `ctest -L` runs only what matters during
+# development.
 set(
   DAUERCOLLECT_TEST_SUITES
   domain
@@ -133,7 +152,7 @@ set(
   app
 )
 
-# O teste de queda depende de `fork` e `SIGKILL`; entra na lista so onde existem.
+# The crash-safety test relies on `fork` and `SIGKILL`; include it only where available.
 if(DAUERCOLLECT_HAS_LINUX_ADAPTERS)
   list(APPEND DAUERCOLLECT_TEST_SUITES crash_safety)
 endif()
@@ -150,11 +169,11 @@ set(
   tests/support/temporary_directory.hpp
 )
 
-# Alvos de fuzz. Cada um e um `LLVMFuzzerTestOneInput` com propriedades explicitas, e nao so
-# "nao travou" (05-verificacao-e-ci.md, secao 2). Sem libFuzzer (gcc, Valgrind, presets
-# debug) o mesmo alvo e linkado com fuzz/support/standalone_main.cpp e roda uma vez cada
-# arquivo do corpus versionado: e o que transforma todo achado antigo em regressao
-# deterministica, em todo job que roda o CTest.
+# Fuzz targets. Each is an `LLVMFuzzerTestOneInput` with explicit properties rather than
+# merely "did not crash" (docs/engineering/05-verification-and-ci.md, section 2). Without
+# libFuzzer (GCC, Valgrind, debug presets), the same target links against
+# fuzz/support/standalone_main.cpp and runs once over every file in the versioned corpus:
+# this turns every past finding into a deterministic regression test in every CTest job.
 set(
   DAUERCOLLECT_FUZZ_TARGETS
   config
@@ -177,6 +196,7 @@ set(DAUERCOLLECT_FUZZ_HEADERS fuzz/support/fuzz_input.hpp)
 set(
   DAUERCOLLECT_ALL_CXX_FILES
   ${DAUERCOLLECT_PUBLIC_HEADERS}
+  ${DAUERCOLLECT_INTERNAL_HEADERS}
   ${DAUERCOLLECT_LIBRARY_SOURCES}
   ${DAUERCOLLECT_APP_SOURCES}
   ${DAUERCOLLECT_TEST_HEADERS}
@@ -201,12 +221,12 @@ include(Hardening)
 include(Coverage)
 
 if(DAUERCOLLECT_ENABLE_LIBFUZZER AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  message(FATAL_ERROR "DAUERCOLLECT_ENABLE_LIBFUZZER exige clang")
+  message(FATAL_ERROR "DAUERCOLLECT_ENABLE_LIBFUZZER requires clang")
 endif()
 
-# Ponto unico de configuracao de alvo. Antes, warnings e sanitizers eram repetidos alvo a
-# alvo; um alvo novo (adaptador, segundo binario de teste) nascia sem sanitizer se alguem
-# esquecesse de copiar o bloco, e sem aviso nenhum de que ficou de fora.
+# Single target configuration point. Previously, warnings and sanitizers were repeated per
+# target; any new target (adapter, second test binary) would silently miss sanitizers if
+# someone forgot to copy the block.
 function(dauercollect_configure_target target_name)
   dauercollect_enable_strict_warnings(${target_name})
 
@@ -222,9 +242,9 @@ function(dauercollect_configure_target target_name)
     dauercollect_enable_coverage(${target_name})
   endif()
 
-  # Instrumentacao do libFuzzer em *todo* alvo, biblioteca inclusive: sem ela no codigo sob
-  # teste o fuzzer so enxerga o proprio alvo e explora as cegas. O `main` do libFuzzer entra
-  # so no link dos alvos de fuzz (-fsanitize=fuzzer, mais abaixo).
+  # libFuzzer instrumentation on *every* target, including the library: without it in the
+  # code under test, the fuzzer only sees the harness itself and explores blindly. The
+  # libFuzzer `main` is linked only into fuzz executables (-fsanitize=fuzzer, below).
   if(DAUERCOLLECT_ENABLE_LIBFUZZER)
     target_compile_options(${target_name} PRIVATE -fsanitize=fuzzer-no-link)
   endif()
@@ -259,7 +279,7 @@ if(DAUERCOLLECT_BUILD_TESTS)
   foreach(suite IN LISTS DAUERCOLLECT_TEST_SUITES)
     add_executable(dauercollect_${suite}_tests tests/${suite}_tests.cpp)
     target_link_libraries(dauercollect_${suite}_tests PRIVATE DauerCollect::dauercollect)
-    # O harness de teste vive em tests/support e nao e header publico da biblioteca.
+    # The test harness lives in tests/support and is not a public library header.
     target_include_directories(dauercollect_${suite}_tests PRIVATE ${PROJECT_SOURCE_DIR}/tests)
     dauercollect_configure_target(dauercollect_${suite}_tests)
 
@@ -267,9 +287,9 @@ if(DAUERCOLLECT_BUILD_TESTS)
     set_tests_properties(${suite}_tests PROPERTIES LABELS "unit;${suite}")
   endforeach()
 
-  # A prova de durabilidade nao e um teste de unidade: ela cria um processo, mata com
-  # SIGKILL e reabre o arquivo. O rotulo separado permite rodar so ela (`ctest -L
-  # integration`) ou so o resto (`ctest -L unit`) durante o desenvolvimento.
+  # The durability proof is not a unit test: it spawns a child process, kills it with
+  # SIGKILL, and reopens the journal. A separate label lets developers run only it
+  # (`ctest -L integration`) or only the rest (`ctest -L unit`).
   if(TARGET dauercollect_crash_safety_tests)
     set_tests_properties(
       crash_safety_tests
@@ -277,8 +297,9 @@ if(DAUERCOLLECT_BUILD_TESTS)
     )
   endif()
 
-  # Rotulos: `fuzz` para rodar so a regressao (`ctest -L fuzz`), o nome do alvo, e os
-  # identificadores que cada alvo verifica (05-verificacao-e-ci.md, secao 6).
+  # Labels: `fuzz` to run only fuzz regressions (`ctest -L fuzz`), the target name, and the
+  # requirement IDs each target verifies (docs/engineering/05-verification-and-ci.md,
+  # section 6).
   set(DAUERCOLLECT_FUZZ_LABELS_config "RF-34")
   set(DAUERCOLLECT_FUZZ_LABELS_j1939 "RF-01;RF-02;F-05;RNF-51")
   set(DAUERCOLLECT_FUZZ_LABELS_journal_record "RNF-04")
@@ -287,10 +308,10 @@ if(DAUERCOLLECT_BUILD_TESTS)
   set(DAUERCOLLECT_FUZZ_LABELS_platform "RNF-04;RNF-51")
   set(DAUERCOLLECT_FUZZ_LABELS_reading_roundtrip "RNF-04")
 
-  # Sem libFuzzer, o `main` de fuzz/support/ e o mesmo em todos os alvos: compila uma vez,
-  # numa biblioteca de objetos. Como fonte de cada alvo, ele aparecia uma vez por alvo no
-  # compile_commands.json, e o clang-tidy do job static o analisava outras tantas vezes. Nao
-  # usa a biblioteca, entao nao herda dela o padrao: declara o mesmo C++23.
+  # Without libFuzzer, the `main` in fuzz/support/ is shared across all targets: compile it
+  # once as an object library. As a direct source on each target, it appeared once per
+  # target in compile_commands.json and clang-tidy in the static job analyzed it repeatedly.
+  # It does not link the library, so it does not inherit the standard and declares C++23.
   if(NOT DAUERCOLLECT_ENABLE_LIBFUZZER)
     add_library(dauercollect_fuzz_standalone OBJECT ${DAUERCOLLECT_FUZZ_SUPPORT_SOURCES})
     target_compile_features(dauercollect_fuzz_standalone PRIVATE cxx_std_23)
@@ -308,8 +329,8 @@ if(DAUERCOLLECT_BUILD_TESTS)
 
     if(DAUERCOLLECT_ENABLE_LIBFUZZER)
       target_link_options(${fuzz_executable} PRIVATE -fsanitize=fuzzer)
-      # -runs=0: so executa o corpus, sem mutar. Explorar e o job `fuzz` da CI
-      # (ci/jobs/fuzz.sh), com semente fixa.
+      # -runs=0: replay the corpus only, without mutating. Exploration belongs to the CI
+      # `fuzz` job (ci/jobs/fuzz.sh) with a fixed seed.
       add_test(NAME fuzz_${fuzz_target} COMMAND ${fuzz_executable} -runs=0 ${fuzz_corpus})
     else()
       target_link_libraries(${fuzz_executable} PRIVATE dauercollect_fuzz_standalone)
@@ -324,3 +345,7 @@ if(DAUERCOLLECT_BUILD_TESTS)
 endif()
 
 include(StaticAnalysis)
+
+if(DAUERCOLLECT_IS_TOP_LEVEL AND DAUERCOLLECT_BUILD_APP)
+  include(Packaging)
+endif()

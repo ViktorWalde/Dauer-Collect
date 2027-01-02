@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Replay a fixed sequence of CAN frames into deterministic domain readings
+/// with optional monotonic-clock pacing and looping for bench demos and testing.
+/// Role: specialist
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: data [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Acquisition
+
 #include "dauercollect/acquisition/j1939.hpp"
 #include "dauercollect/acquisition/reading_source.hpp"
 #include "dauercollect/domain/equipment.hpp"
@@ -14,45 +21,44 @@
 
 namespace dauercollect::acquisition {
 
-/// Fonte que reproduz uma lista fixa de quadros CAN, sem barramento nenhum.
+/// Source that replays a fixed list of CAN frames without any physical bus.
 ///
-/// E o que permite exercitar o coletor inteiro -- decodificacao, fila, uplink, reinicio
-/// -- de forma deterministica e sem hardware. Nao ha relogio interno nem aleatoriedade: o
-/// instante de cada leitura vem de um passo fixo a partir de um instante inicial dado, e
-/// nao de `now()`. Um teste que dependesse do relogio da maquina falharia de vez em
-/// quando, e um teste que falha de vez em quando ensina a ignorar falha.
+/// Allows exercising the entire collector -- decoding, queueing, uplink, restart --
+/// deterministically and without hardware. There is no internal wall clock or randomness:
+/// each reading's timestamp comes from a fixed step from a given start instant rather than
+/// `now()`. A test relying on the host clock would flake occasionally, and flaky tests teach
+/// people to ignore failures.
 ///
-/// Ao chegar ao fim da lista, ou repete do inicio (`repeat`) ou passa a devolver
-/// `std::nullopt` para sempre, que e como a porta representa "nada disponivel agora".
+/// On reaching the end of the list, either wraps back to the beginning (`repeat`) or returns
+/// `std::nullopt` forever, which is how the port signals "nothing available right now".
 class SimulatedReadingSource final : public ReadingSource {
 public:
   struct Options final {
-    /// Equipamento ao qual toda leitura produzida pertence.
+    /// Equipment to which every produced reading belongs.
     domain::Equipment equipment;
 
-    /// Quadros a reproduzir, na ordem.
+    /// CAN frames to replay in order.
     std::vector<CanFrame> frames;
 
-    /// Instante da primeira leitura.
+    /// Timestamp of the first reading.
     domain::Timestamp start;
 
-    /// Intervalo entre quadros consecutivos.
+    /// Interval between consecutive frames.
     std::chrono::milliseconds step{100};
 
-    /// Recomecar do inicio ao terminar a lista.
+    /// Wrap back to the start after reaching the end of `frames`.
     bool repeat{false};
 
-    /// Entregar os quadros no ritmo de `step`, medido no relogio monotonico.
+    /// Pace frame delivery at the `step` cadence measured on the monotonic clock.
     ///
-    /// Desligado nos testes: com o ritmo ligado, o resultado passaria a depender de
-    /// quanto tempo a maquina levou entre duas chamadas, e um teste assim falha de vez em
-    /// quando sob carga. Ligado no binario de demonstracao, porque uma fonte sem ritmo
-    /// produz mais rapido do que o uplink escoa e o backlog nunca chega a zero -- o
-    /// oposto do que um barramento CAN real faz.
+    /// Disabled in tests: with pacing enabled, output depends on host scheduling latency
+    /// between calls, causing intermittent failures under load. Enabled in the demo binary,
+    /// because an unpaced source produces faster than uplink drains and the backlog never
+    /// reaches zero -- the opposite of a real CAN bus.
     ///
-    /// O ritmo usa `steady_clock`, nunca `system_clock`: um ajuste de relogio (NTP,
-    /// fuso) nao pode adiantar nem congelar a aquisicao. Ja o carimbo da leitura continua
-    /// vindo de `start` e `step`, que e o tempo do dado, nao o da execucao.
+    /// Pacing uses `steady_clock`, never `system_clock`: an NTP or timezone jump must not
+    /// accelerate or freeze acquisition. Reading timestamps still come from `start` and
+    /// `step`, representing data time rather than wall execution time.
     bool paced{false};
   };
 
@@ -60,7 +66,8 @@ public:
 
   [[nodiscard]] auto next_reading() -> std::optional<domain::Reading> override;
 
-  /// Numerador usado para as leituras produzidas, exposto para o replay da fila duravel.
+  /// Sequence generator used for produced readings, exposed for durable queue watermark
+  /// replay.
   [[nodiscard]] auto sequences() noexcept -> domain::SequenceGenerator&;
 
 private:
@@ -69,23 +76,23 @@ private:
   Options options_;
   domain::SequenceGenerator sequences_;
 
-  /// Quadro atual da lista.
+  /// Current frame index within `options_.frames`.
   std::size_t frame_index_{0};
 
-  /// Quadros ja entregues desde o inicio, sem reiniciar quando a lista da a volta.
+  /// Total frames emitted since startup, never reset on wrap-around.
   ///
-  /// Separado de `frame_index_` de proposito: com `repeat` ligado, usar o indice para
-  /// calcular o instante faria a segunda volta repetir os timestamps da primeira, e o
-  /// coletor publicaria leituras novas com hora antiga.
+  /// Deliberately separate from `frame_index_`: when `repeat` is enabled, computing
+  /// timestamps from `frame_index_` would repeat timestamps on the second pass and publish
+  /// fresh readings with stale timestamps.
   std::size_t tick_{0};
 
-  /// Sinal atual dentro do quadro: um quadro J1939 carrega varios SPN, e a porta entrega
-  /// uma leitura por vez.
+  /// Current signal index within the frame: a J1939 frame carries multiple SPNs, and the
+  /// port yields one reading at a time.
   std::size_t signal_index_{0};
 
   std::vector<DecodedSignal> current_signals_;
 
-  /// Momento a partir do qual o quadro atual pode ser entregue, quando ha ritmo.
+  /// Earliest monotonic instant at which the current frame may be released when paced.
   std::chrono::steady_clock::time_point release_at_;
 
   bool exhausted_{false};

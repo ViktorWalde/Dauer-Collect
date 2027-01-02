@@ -11,18 +11,18 @@
 
 namespace dauercollect::testing {
 
-/// Instante UTC exato, montado a partir de data e hora do dia.
+/// Exact UTC instant constructed from calendar date and time of day.
 ///
-/// Todo teste deste projeto usa instantes fixos, nunca `now()`. Um teste que le o relogio
-/// depende de fuso, de horario de verao e do momento em que roda; quando falha na CI as
-/// tres da manha, ninguem consegue reproduzir.
+/// Every test in this project uses fixed timestamps, never `now()`. A test that reads the
+/// wall clock depends on timezone, DST, and execution time; when it fails in CI at 3 a.m.,
+/// nobody can reproduce it.
 [[nodiscard]] inline auto utc_timestamp(std::chrono::year_month_day date,
                                         std::chrono::microseconds time_of_day)
     -> domain::Timestamp {
   return std::chrono::sys_days{date} + time_of_day;
 }
 
-/// Instante de referencia usado pelas fixtures: 2026-07-07T12:34:56.789Z.
+/// Reference timestamp used across fixtures: 2026-07-07T12:34:56.789Z.
 [[nodiscard]] inline auto reference_timestamp() -> domain::Timestamp {
   return utc_timestamp(std::chrono::year{2026} / 7 / 7,
                        std::chrono::hours{12} + std::chrono::minutes{34} +
@@ -34,11 +34,11 @@ namespace dauercollect::testing {
   return domain::Equipment{"fazenda-norte", id};
 }
 
-/// Leitura previsivel, com a sequencia como unico eixo que varia.
+/// Predictable reading whose only varying axis is its sequence number.
 ///
-/// A sequencia entra tambem no valor bruto para que duas leituras nunca sejam iguais por
-/// acidente: um teste de fila que casasse a leitura errada passaria em silencio se todas
-/// as fixtures fossem identicas.
+/// The sequence also feeds into `raw_value` and `timestamp` so no two readings are equal by
+/// accident: a queue test that matched the wrong reading would silently pass if all fixtures
+/// were identical.
 [[nodiscard]] inline auto sample_reading(domain::Reading::Sequence sequence,
                                          const std::string& id = "colheitadeira-01")
     -> domain::Reading {

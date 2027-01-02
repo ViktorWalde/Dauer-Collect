@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Confere a formatacao so dos arquivos C++ do commit. Rapido de proposito (< 5 s): o
-# veredito completo e da CI; aqui so se evita mandar para ela o que o formatador ja acusaria.
+# Checks formatting only for staged C++ files. Intentionally fast (< 5 s): the full verdict
+# belongs to CI; this only avoids pushing changes the formatter would immediately reject.
 #
-# A versao de referencia do clang-format e a de ci/image/static-tools.txt. Versao diferente
-# no host pode discordar; nesse caso vale `ci/run-local.sh static`.
+# The authoritative clang-format version is in ci/image/static-tools.txt. A different host
+# version may disagree; in that case `ci/run-local.sh static` is the source of truth.
 set -euo pipefail
 
 mapfile -t files < <(git diff --cached --name-only --diff-filter=ACMR -- '*.cpp' '*.hpp')
 [[ ${#files[@]} -gt 0 ]] || exit 0
 
 command -v clang-format >/dev/null 2>&1 || {
-  echo "pre-commit: clang-format ausente; pulando (a CI confere)" >&2
+  echo "pre-commit: clang-format not found; skipping (CI will verify)" >&2
   exit 0
 }
 
 if ! clang-format --dry-run --Werror "${files[@]}"; then
-  echo "pre-commit: formatacao divergente; rode 'cmake --build --preset debug --target format'" >&2
+  echo "pre-commit: formatting mismatch; run 'cmake --build --preset debug --target format'" >&2
   exit 1
 fi

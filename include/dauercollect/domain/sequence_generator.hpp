@@ -1,5 +1,12 @@
 #pragma once
 
+/// Responsibility: Maintain per-equipment strictly monotonic 64-bit sequence counters with
+/// watermark recovery across restarts and overflow protection.
+/// Role: specialist
+/// Orchestrated by: acquisition, app/collector
+/// Criticality: data [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Domain
+
 #include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/reading.hpp"
 
@@ -8,33 +15,34 @@
 
 namespace dauercollect::domain {
 
-/// Numerador de leituras, monotonico e independente por equipamento.
+/// Monotonic, independent reading sequence generator per equipment.
 ///
-/// A entrega e ao-menos-uma-vez: o consumidor tolera duplicata, mas so consegue
-/// descarta-la se cada leitura de um equipamento tiver um numero que nunca se repete e
-/// nunca anda para tras. Contadores separados por equipamento evitam que uma maquina
-/// silenciosa crie buracos na numeracao de outra.
+/// Delivery is at-least-once: the consumer tolerates duplicates, but can only deduplicate if
+/// every reading for an equipment carries a number that never repeats and never moves
+/// backward. Separate counters per equipment prevent a silent machine from leaving gaps in
+/// another machine's numbering.
 ///
-/// A primeira sequencia emitida e 1; zero fica reservado para "nenhuma sequencia ainda",
-/// o que deixa `last_issued()` distinguir "nunca emitiu" sem valor sentinela ambiguo.
+/// The first issued sequence is 1; zero is reserved for "no sequence yet", allowing
+/// `last_issued()` to distinguish "never issued" without an ambiguous sentinel value.
 ///
-/// Nao e seguro para uso concorrente: um numerador por thread de aquisicao, ou protecao
-/// externa. A alternativa (atomico por equipamento) pagaria sincronizacao em todo ponto
-/// para um caso que o desenho de uma thread por fonte nao produz.
+/// Not thread-safe: use one generator per acquisition thread, or provide external
+/// synchronization. The alternative (per-equipment atomics) would pay synchronization cost
+/// everywhere for a case the single-thread-per-source design does not produce.
 class SequenceGenerator final {
 public:
-  /// Proxima sequencia deste equipamento, sempre maior que todas ja emitidas ou vistas.
+  /// Next sequence for this equipment, always strictly greater than all previously issued or
+  /// observed values.
   [[nodiscard]] auto next(const Equipment& equipment) -> Reading::Sequence;
 
-  /// Registra uma sequencia ja usada, elevando a marca d'agua se ela for maior.
+  /// Records a previously used sequence, raising the watermark if it is higher.
   ///
-  /// E o que torna o reinicio seguro: ao reabrir a fila duravel, as leituras pendentes
-  /// gravadas antes da queda passam por aqui, e o processo novo continua a numeracao de
-  /// onde o anterior parou. Sem isso, reiniciar reemitiria sequencias ja publicadas, e
-  /// o consumidor descartaria leituras novas achando que sao duplicatas.
+  /// Makes restarts safe: when reopening the durable queue, pending readings persisted
+  /// before the crash pass through here so the new process continues numbering where the
+  /// previous one stopped. Without this, restarting would re-issue already-published
+  /// sequences and the consumer would discard fresh readings as duplicates.
   auto observe(const Equipment& equipment, Reading::Sequence sequence) -> void;
 
-  /// Ultima sequencia emitida ou vista para este equipamento; vazio se nunca houve uma.
+  /// Last issued or observed sequence for this equipment; empty if none has occurred.
   [[nodiscard]] auto last_issued(const Equipment& equipment) const
       -> std::optional<Reading::Sequence>;
 

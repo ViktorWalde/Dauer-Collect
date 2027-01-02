@@ -22,7 +22,7 @@ using dauercollect::testing::TestRunner;
 
 namespace {
 
-/// Fonte controlada por teste: entrega exatamente o que foi preparado, e depois nada.
+/// Test-controlled source: yields exactly the scripted readings, then nothing.
 class ScriptedSource final : public dauercollect::acquisition::ReadingSource {
 public:
   auto add(Reading reading) -> void { queued_.push_back(std::move(reading)); }
@@ -41,10 +41,10 @@ private:
   std::deque<Reading> queued_;
 };
 
-/// Publicador que o teste liga e desliga, registrando tudo que foi aceito.
+/// Test-controlled publisher that toggles online/offline and records accepted readings.
 ///
-/// E o duble que torna o cenario central verificavel sem rede: "broker fora do ar" vira
-/// uma linha de teste, e nao um broker que alguem precisa lembrar de derrubar.
+/// This double makes the central failure scenario testable without a network: "broker
+/// offline" becomes a single line of test setup instead of manually stopping a broker.
 class ControllablePublisher final : public dauercollect::uplink::ReadingPublisher {
 public:
   auto set_online(bool online) noexcept -> void { online_ = online; }
@@ -80,11 +80,11 @@ auto cycle_moves_readings_from_source_to_broker(TestRunner& runner) -> void {
 
   const auto report = collector.run_cycle(10);
 
-  runner.expect(report.collected == 2, "o ciclo deve coletar tudo que a fonte tinha");
-  runner.expect(report.published == 2, "o ciclo deve publicar tudo que coletou");
-  runner.expect(report.backlog == 0, "a fila deve terminar vazia com o uplink no ar");
-  runner.expect(!report.uplink_failed, "uplink no ar nao pode ser reportado como falha");
-  runner.expect(publisher.accepted().size() == 2, "o broker deve ter recebido as duas leituras");
+  runner.expect(report.collected == 2, "cycle must collect everything available from the source");
+  runner.expect(report.published == 2, "cycle must publish everything collected");
+  runner.expect(report.backlog == 0, "queue must end empty when uplink is online");
+  runner.expect(!report.uplink_failed, "healthy uplink must not be reported as failed");
+  runner.expect(publisher.accepted().size() == 2, "broker must have received both readings");
 }
 
 auto nothing_is_acknowledged_before_the_broker_confirms(TestRunner& runner) -> void {
@@ -99,13 +99,13 @@ auto nothing_is_acknowledged_before_the_broker_confirms(TestRunner& runner) -> v
 
   const auto report = collector.run_cycle(10);
 
-  // Este e o invariante que da razao de ser ao projeto: broker fora do ar aumenta a fila,
-  // nunca descarta leitura e nunca derruba o processo.
-  runner.expect(report.collected == 2, "coletar nao pode depender do uplink");
-  runner.expect(report.published == 0, "nada pode ser publicado com o broker fora do ar");
-  runner.expect(report.uplink_failed, "a falha de uplink deve ser reportada");
-  runner.expect(report.backlog == 2, "as leituras devem permanecer na fila");
-  runner.expect(queue.peek() == sample_reading(1), "a mais antiga deve continuar na frente");
+  // Core project invariant: an offline broker grows the queue, never drops readings, and
+  // never crashes the process.
+  runner.expect(report.collected == 2, "collection must not depend on uplink availability");
+  runner.expect(report.published == 0, "nothing can be published while the broker is offline");
+  runner.expect(report.uplink_failed, "uplink failure must be reported");
+  runner.expect(report.backlog == 2, "readings must remain pending in the queue");
+  runner.expect(queue.peek() == sample_reading(1), "oldest reading must remain at the front");
 }
 
 auto a_failed_publish_stops_the_cycle_instead_of_skipping_ahead(TestRunner& runner) -> void {
@@ -122,10 +122,10 @@ auto a_failed_publish_stops_the_cycle_instead_of_skipping_ahead(TestRunner& runn
 
   const auto report = collector.run_cycle(10);
 
-  // Uma tentativa, nao cinco. Insistir na fila inteira a cada ciclo com o broker fora do
-  // ar gastaria um timeout de rede por leitura e travaria a aquisicao.
-  runner.expect(publisher.attempts() == 1, "a falha deve interromper o ciclo apos uma tentativa");
-  runner.expect(report.backlog == 5, "todas as leituras devem continuar pendentes");
+  // One attempt, not five. Retrying the entire queue every cycle while the broker is down
+  // would burn one network timeout per reading and stall acquisition.
+  runner.expect(publisher.attempts() == 1, "failure must stop flushing after one attempt");
+  runner.expect(report.backlog == 5, "all readings must remain pending");
 }
 
 auto the_backlog_drains_in_order_when_the_broker_returns(TestRunner& runner) -> void {
@@ -145,8 +145,8 @@ auto the_backlog_drains_in_order_when_the_broker_returns(TestRunner& runner) -> 
   publisher.set_online(true);
   const auto recovery = collector.run_cycle(10);
 
-  runner.expect(recovery.published == 4, "o backlog inteiro deve escoar quando a rede volta");
-  runner.expect(recovery.backlog == 0, "a fila deve terminar vazia depois da recuperacao");
+  runner.expect(recovery.published == 4, "entire backlog must drain once connectivity returns");
+  runner.expect(recovery.backlog == 0, "queue must end empty after recovery");
 
   const auto& accepted = publisher.accepted();
   bool in_order = accepted.size() == 4;
@@ -155,7 +155,7 @@ auto the_backlog_drains_in_order_when_the_broker_returns(TestRunner& runner) -> 
     in_order = accepted[index].sequence() == index + 1;
   }
 
-  runner.expect(in_order, "a ordem por equipamento deve ser preservada na recuperacao");
+  runner.expect(in_order, "per-equipment order must be preserved on recovery");
 }
 
 auto the_per_cycle_ceiling_is_respected(TestRunner& runner) -> void {
@@ -168,17 +168,17 @@ auto the_per_cycle_ceiling_is_respected(TestRunner& runner) -> void {
     source.add(sample_reading(sequence));
   }
 
-  // Sem teto, uma fonte sempre pronta prenderia o ciclo e o coletor nunca publicaria.
+  // Without a cap, an always-ready source would pin the cycle and starve publishing.
   const auto report = collector.run_cycle(3);
 
-  runner.expect(report.collected == 3, "a coleta deve parar no teto do ciclo");
-  runner.expect(report.published == 3, "a publicacao deve parar no mesmo teto");
+  runner.expect(report.collected == 3, "collection must stop at the per-cycle limit");
+  runner.expect(report.published == 3, "publication must stop at the same limit");
 }
 
 auto config_defaults_produce_a_usable_collector(TestRunner& runner) -> void {
   const auto parsed = dauercollect::app::parse_config({});
 
-  runner.expect(parsed.config.has_value(), "sem argumentos deve ser uma configuracao valida");
+  runner.expect(parsed.config.has_value(), "no arguments must yield a valid configuration");
 
   if (!parsed.config.has_value()) {
     return;
@@ -187,9 +187,9 @@ auto config_defaults_produce_a_usable_collector(TestRunner& runner) -> void {
   const auto& config = parsed.config.value();
 
   runner.expect(config.source == dauercollect::app::SourceKind::Simulated,
-                "o padrao deve ser a fonte simulada, que roda sem hardware");
-  runner.expect(config.broker_port == 1883, "a porta padrao deve ser a do MQTT");
-  runner.expect(config.sync_on_write, "a durabilidade deve vir ligada por padrao");
+                "default source must be simulated so it runs without hardware");
+  runner.expect(config.broker_port == 1883, "default port must be standard MQTT 1883");
+  runner.expect(config.sync_on_write, "durability must be enabled by default");
 }
 
 auto config_reads_every_option(TestRunner& runner) -> void {
@@ -208,7 +208,7 @@ auto config_reads_every_option(TestRunner& runner) -> void {
                                                 "--broker-port",
                                                 "8883",
                                                 "--client-id",
-                                                "coletor-7",
+                                                "collector-7",
                                                 "--username",
                                                 "u",
                                                 "--password",
@@ -224,7 +224,7 @@ auto config_reads_every_option(TestRunner& runner) -> void {
 
   const auto parsed = dauercollect::app::parse_config(arguments);
 
-  runner.expect(parsed.config.has_value(), "a linha de comando completa deve ser aceita");
+  runner.expect(parsed.config.has_value(), "full command line must be accepted");
 
   if (!parsed.config.has_value()) {
     return;
@@ -232,27 +232,40 @@ auto config_reads_every_option(TestRunner& runner) -> void {
 
   const auto& config = parsed.config.value();
 
-  runner.expect(config.source == dauercollect::app::SourceKind::SocketCan, "fonte deve ser lida");
-  runner.expect(config.can_interface == "can1", "interface CAN deve ser lida");
+  runner.expect(config.source == dauercollect::app::SourceKind::SocketCan, "source must be parsed");
+  runner.expect(config.can_interface == "can1", "CAN interface must be parsed");
   runner.expect(config.fleet == "fazenda-sul" && config.equipment == "trator-07",
-                "identidade deve ser lida");
-  runner.expect(config.journal_path == "/tmp/x.journal", "caminho do journal deve ser lido");
+                "identity must be parsed");
+  runner.expect(config.journal_path == "/tmp/x.journal", "journal path must be parsed");
   runner.expect(config.broker_host == "broker.local" && config.broker_port == 8883,
-                "endereco do broker deve ser lido");
-  runner.expect(config.client_id == "coletor-7" && config.username == "u" && config.password == "p",
-                "credenciais devem ser lidas");
-  runner.expect(config.cycle_interval == std::chrono::milliseconds{50}, "ritmo deve ser lido");
+                "broker endpoint must be parsed");
+  runner.expect(config.client_id == "collector-7" && config.username == "u" &&
+                    config.password == "p",
+                "credentials must be parsed");
+  runner.expect(config.cycle_interval == std::chrono::milliseconds{50}, "pacing must be parsed");
   runner.expect(config.max_readings_per_cycle == 16 && config.max_cycles == 3,
-                "tetos devem ser lidos");
-  runner.expect(!config.sync_on_write && config.debug, "flags sem valor devem ser lidas");
+                "caps must be parsed");
+  runner.expect(!config.sync_on_write && config.debug, "boolean flags must be parsed");
 }
 
 auto config_refuses_what_it_cannot_honour(TestRunner& runner) -> void {
   using dauercollect::app::parse_config;
 
   const std::vector<std::vector<std::string_view>> invalid{
-      {"--opcao-que-nao-existe"},        {"--broker-port"},          {"--broker-port", "70000"},
-      {"--broker-port", "nao-e-numero"}, {"--source", "carro-pipa"}, {"--max-readings", "0"},
+      {"--non-existent-option"},
+      {"--broker-port"},
+      {"--broker-port", "0"},
+      {"--broker-port", "70000"},
+      {"--broker-port", "not-a-number"},
+      {"--broker-host", ""},
+      {"--journal", ""},
+      {"--can-interface", ""},
+      {"--can-interface", "overlong_interface_name_xx"},
+      {"--password", "secret-without-user"},
+      {"--fleet", "invalid/fleet"},
+      {"--equipment", "equipment#1"},
+      {"--source", "unknown-source"},
+      {"--max-readings", "0"},
       {"--cycle-interval-ms", "-1"},
   };
 
@@ -260,28 +273,42 @@ auto config_refuses_what_it_cannot_honour(TestRunner& runner) -> void {
     const auto parsed = parse_config(arguments);
 
     runner.expect(!parsed.config.has_value() && !parsed.message.empty(),
-                  "argumento invalido deve virar erro com mensagem, nao valor silencioso");
+                  "invalid argument must return an error message, not a silent fallback");
   }
 
   const auto help = parse_config(std::vector<std::string_view>{"--help"});
   runner.expect(help.help_requested && !help.config.has_value(),
-                "--help deve pedir ajuda em vez de rodar o coletor");
+                "--help must request usage text instead of starting the collector");
 }
 
 auto config_names_the_right_problem(TestRunner& runner) -> void {
   using dauercollect::app::parse_config;
 
-  // As duas falhas se parecem na linha de comando e nao se parecem em nada para quem le a
-  // mensagem. Trocar uma pela outra manda quem digitou errado procurar um valor ausente
-  // em vez do proprio nome da opcao -- e e o que acontece se a checagem de "falta valor"
-  // vier antes de saber se a opcao existe.
+  // Both errors look similar on the command line but mean different things to the operator.
+  // Mixing them up tells a user with a typo to provide a missing value instead of fixing the
+  // misspelled flag -- which happens if the missing-value check precedes option recognition.
   const auto typo = parse_config(std::vector<std::string_view>{"--flet"});
-  runner.expect(typo.message.contains("desconhecida"),
-                "opcao inexistente no fim da linha deve ser reportada como desconhecida");
+  runner.expect(typo.message.contains("unknown option"),
+                "unknown flag at end of line must be reported as unknown option");
 
   const auto missing = parse_config(std::vector<std::string_view>{"--fleet"});
-  runner.expect(missing.message.contains("exige um valor"),
-                "opcao valida sem valor deve ser reportada como valor faltando");
+  runner.expect(missing.message.contains("requires a value"),
+                "valid flag without value must be reported as missing value");
+}
+
+// RF-34 / N-09 / D-14: full startup validation reports all errors at once.
+auto config_reports_all_errors_at_once(TestRunner& runner) -> void {
+  using dauercollect::app::parse_config;
+
+  const std::vector<std::string_view> multiple_errors{"--broker-port", "0", "--journal",  "",
+                                                      "--broker-host", "",  "--password", "secret"};
+  const auto parsed = parse_config(multiple_errors);
+
+  runner.expect(!parsed.config.has_value(), "configuration with multiple errors must be rejected");
+  runner.expect(parsed.message.contains("invalid port"), "must report port 0");
+  runner.expect(parsed.message.contains("--journal"), "must report empty journal");
+  runner.expect(parsed.message.contains("--broker-host"), "must report empty host");
+  runner.expect(parsed.message.contains("--password"), "must report password without username");
 }
 
 } // namespace
@@ -289,18 +316,21 @@ auto config_names_the_right_problem(TestRunner& runner) -> void {
 auto main() -> int {
   TestRunner runner;
 
-  runner.run("ciclo leva a leitura da fonte ao broker", cycle_moves_readings_from_source_to_broker);
-  runner.run("nada e confirmado antes do broker confirmar",
+  runner.run("cycle moves readings from source to broker",
+             cycle_moves_readings_from_source_to_broker);
+  runner.run("nothing is acknowledged before broker confirms",
              nothing_is_acknowledged_before_the_broker_confirms);
-  runner.run("falha de publicacao interrompe o ciclo",
+  runner.run("failed publish stops cycle instead of skipping ahead",
              a_failed_publish_stops_the_cycle_instead_of_skipping_ahead);
-  runner.run("backlog escoa em ordem quando a rede volta",
+  runner.run("backlog drains in order when broker returns",
              the_backlog_drains_in_order_when_the_broker_returns);
-  runner.run("teto por ciclo e respeitado", the_per_cycle_ceiling_is_respected);
-  runner.run("configuracao padrao ja e utilizavel", config_defaults_produce_a_usable_collector);
-  runner.run("configuracao le todas as opcoes", config_reads_every_option);
-  runner.run("configuracao recusa o que nao consegue honrar", config_refuses_what_it_cannot_honour);
-  runner.run("configuracao nomeia o problema certo", config_names_the_right_problem);
+  runner.run("per-cycle ceiling is respected", the_per_cycle_ceiling_is_respected);
+  runner.run("config defaults produce a usable collector",
+             config_defaults_produce_a_usable_collector);
+  runner.run("config parses every option", config_reads_every_option);
+  runner.run("config rejects invalid arguments", config_refuses_what_it_cannot_honour);
+  runner.run("config names the right CLI error", config_names_the_right_problem);
+  runner.run("config reports all errors at once (RF-34 / N-09)", config_reports_all_errors_at_once);
 
   return runner.report();
 }

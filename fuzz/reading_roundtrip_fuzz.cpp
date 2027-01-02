@@ -1,20 +1,21 @@
-// Alvo: ida e volta de uma `Reading` arbitraria pelo journal e do instante pelo ISO 8601.
+// Target: round-trip of arbitrary valid `Reading` objects through the journal format and
+// ISO 8601 timestamps.
 //
-// Direcao oposta a `journal_record_fuzz`: la o fuzzer escreve texto e o leitor julga; aqui o
-// fuzzer monta leituras validas do dominio e exige que a fila consiga le-las de volta. E a
-// forma executavel do invariante 1 -- toda leitura aceita precisa voltar do disco -- no
-// nivel do formato: uma leitura que se grava mas nao se le seria cortada no replay junto
-// com tudo o que viesse depois dela.
+// Opposite direction of `journal_record_fuzz`: there the fuzzer invents text and the parser
+// judges it; here the fuzzer builds valid domain readings and requires the queue format to
+// read them back losslessly. This is the executable form of invariant 1 -- every accepted
+// reading must recover from disk -- at the wire-format level: a reading that can be written
+// but not parsed back would cause replay to truncate it along with everything after it.
 //
-// Propriedades:
-//   1. parse_journal_record(to_journal_record(r)) == r, para todo r do contrato;
-//   2. texto aceito por parse_iso8601_utc e exatamente o que format_iso8601_utc escreveria
-//      (o leitor nao aceita grafia alternativa);
-//   3. format_iso8601_utc e parse_iso8601_utc sao inversos no intervalo do contrato.
+// Properties:
+//   1. parse_journal_record(to_journal_record(r)) == r for every contract-valid reading;
+//   2. any text accepted by parse_iso8601_utc matches format_iso8601_utc(*parsed) verbatim
+//      (no alternative spellings accepted);
+//   3. format_iso8601_utc and parse_iso8601_utc are exact inverses across the contract range.
 //
-// Contrato do instante: milissegundo inteiro dentro do que `Timestamp` representa. Na
-// libstdc++ o `system_clock` conta nanossegundos em 64 bits, de 1677-09-21 a 2262-04-11;
-// fora disso `parse_iso8601_utc` precisa recusar (era estouro com sinal antes da correcao).
+// Timestamp contract: whole milliseconds within `Timestamp`'s representable range. On
+// libstdc++, `system_clock` counts 64-bit nanoseconds from 1677-09-21 through 2262-04-11;
+// outside that range, `parse_iso8601_utc` must reject (formerly signed overflow).
 
 #include "dauercollect/domain/equipment.hpp"
 #include "dauercollect/domain/reading.hpp"
@@ -40,7 +41,7 @@ namespace {
 constexpr std::string_view identity_alphabet =
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
 
-/// Parte de identidade sempre valida: os bytes de entrada escolhem letras do alfabeto.
+/// Always-valid identity component: input bytes select characters from the allowed alphabet.
 [[nodiscard]] auto take_identity(FuzzInput& input) -> std::string {
   auto raw = input.take_short_string(64);
   std::string identity;
@@ -53,7 +54,7 @@ constexpr std::string_view identity_alphabet =
   return identity.empty() ? std::string{"x"} : identity;
 }
 
-/// Milissegundos desde a epoch para os limites do contrato.
+/// Epoch milliseconds for the contract bounds.
 [[nodiscard]] auto contract_bounds() -> std::array<std::int64_t, 2> {
   using dauercollect::domain::Timestamp;
   const auto first = std::chrono::ceil<std::chrono::milliseconds>(Timestamp::min());
@@ -73,13 +74,13 @@ auto check_text_is_canonical(std::string_view text) -> void {
 
   if (parsed.has_value()) {
     require(dauercollect::domain::format_iso8601_utc(*parsed) == text,
-            "parse_iso8601_utc so pode aceitar a grafia que format_iso8601_utc produz");
+            "parse_iso8601_utc must only accept the exact spelling produced by format_iso8601_utc");
   }
 }
 
 } // namespace
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   FuzzInput input{std::span{data, size}};
 
@@ -87,22 +88,24 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
   const dauercollect::domain::Spn spn{input.take_integral<std::uint32_t>()};
   const auto raw_value = input.take_integral<std::uint64_t>();
   const auto timestamp = take_contract_timestamp(input);
-  const auto sequence = input.take_integral<std::uint64_t>();
+  const auto raw_sequence = input.take_integral<std::uint64_t>();
+  // Sequence zero is reserved for "none issued" in the domain contract (N-09).
+  const auto sequence = raw_sequence == 0 ? 1U : raw_sequence;
 
   const auto formatted = dauercollect::domain::format_iso8601_utc(timestamp);
   const auto reparsed_time = dauercollect::domain::parse_iso8601_utc(formatted);
   require(reparsed_time.has_value() && *reparsed_time == timestamp,
-          "instante do contrato precisa voltar identico do ISO 8601");
+          "contract timestamp must round-trip identically through ISO 8601");
 
   const dauercollect::domain::Reading reading{equipment, spn, raw_value, timestamp, sequence};
   const auto record = dauercollect::serialization::to_journal_record(reading);
   const auto restored = dauercollect::serialization::parse_journal_record(record);
   const auto& reread =
-      require_value(restored, "leitura do contrato gravada no journal precisa ser relida");
-  require(reread == reading, "leitura relida do journal precisa ser identica a gravada");
+      require_value(restored, "contract reading written to journal must parse back");
+  require(reread == reading, "reading parsed back from journal must equal original");
 
-  // O resto da entrada vira texto livre para o leitor de instante: exercita a recusa de
-  // grafias alternativas com bytes que o fuzzer escolhe.
+  // Feed remaining bytes as free-form timestamp text to exercise rejection of non-canonical
+  // spellings.
   check_text_is_canonical(input.take_remaining_string());
   return 0;
 }

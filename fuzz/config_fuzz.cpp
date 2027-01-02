@@ -1,10 +1,10 @@
-// Alvo: leitura da linha de comando (`parse_config`).
+// Target: command-line parsing (`parse_config`).
 //
-// A entrada e dividida em argumentos no byte nulo, como o kernel entrega `argv`.
-// Propriedades:
-//   1. nunca lanca: argumento errado e uso incorreto, e o contrato devolve erro;
-//   2. erro sempre tem mensagem; sucesso nunca tem configuracao parcial;
-//   3. o que foi aceito respeita os limites que o resto do programa assume.
+// Input is split into arguments on NUL bytes, matching how the kernel passes `argv`.
+// Properties:
+//   1. never throws: invalid arguments are user errors and must return an error result;
+//   2. every error includes a non-empty message; success never returns a partial config;
+//   3. accepted configurations obey the invariants assumed by the rest of the program.
 
 #include "dauercollect/app/config.hpp"
 #include "support/fuzz_input.hpp"
@@ -20,7 +20,7 @@
 using dauercollect::fuzzing::FuzzInput;
 using dauercollect::fuzzing::require;
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   const auto text = FuzzInput::as_string(std::span{data, size});
 
@@ -38,18 +38,19 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
     const auto result = dauercollect::app::parse_config(arguments);
 
     if (result.help_requested) {
-      require(!result.config.has_value(), "--help nao devolve configuracao");
+      require(!result.config.has_value(), "--help must not return a config");
       return 0;
     }
 
     if (!result.config.has_value()) {
-      require(!result.message.empty(), "erro de configuracao precisa dizer o que esta errado");
+      require(!result.message.empty(), "configuration error must explain what is wrong");
       return 0;
     }
 
-    require(result.config->max_readings_per_cycle > 0, "ciclo com zero leituras nao escoa a fila");
+    require(result.config->max_readings_per_cycle > 0,
+            "zero max_readings_per_cycle would never drain the queue");
   } catch (const std::exception& error) {
-    require(false, std::string{"parse_config nao pode lancar: "} + error.what());
+    require(false, std::string{"parse_config must not throw: "} + error.what());
   }
 
   return 0;

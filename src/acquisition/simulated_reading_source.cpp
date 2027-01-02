@@ -1,3 +1,10 @@
+/// Responsibility: Replay a fixed sequence of CAN frames into deterministic domain readings
+/// with optional monotonic-clock pacing and looping for bench demos and testing.
+/// Role: specialist
+/// Orchestrated by: app/collector, apps/dauercollect
+/// Criticality: data [provisional]
+/// Documented in: docs/ARCHITECTURE.md, section Acquisition
+
 #include "dauercollect/acquisition/simulated_reading_source.hpp"
 
 #include "dauercollect/acquisition/j1939.hpp"
@@ -13,9 +20,9 @@
 namespace dauercollect::acquisition {
 
 SimulatedReadingSource::SimulatedReadingSource(Options options) : options_{std::move(options)} {
-  // Uma lista em que nenhum quadro rende sinal e indistinguivel de uma lista vazia -- e
-  // com `repeat` ligado, procurar o proximo sinal nela giraria para sempre. Decidir isso
-  // uma vez, na construcao, mantem `next_reading` incapaz de travar.
+  // A frame list where no frame yields a signal is indistinguishable from an empty list --
+  // and with `repeat` enabled, scanning for the next signal would loop forever. Deciding
+  // this once on construction ensures `next_reading` can never hang.
   const bool has_any_signal = std::ranges::any_of(
       options_.frames, [](const CanFrame& frame) { return !decode_frame(frame).empty(); });
 
@@ -29,9 +36,9 @@ SimulatedReadingSource::SimulatedReadingSource(Options options) : options_{std::
 }
 
 auto SimulatedReadingSource::next_reading() -> std::optional<domain::Reading> {
-  // Um quadro pode nao render sinal nenhum (PGN nao suportado, ou todos os campos
-  // marcados como indisponiveis). Avancar em laco, em vez de devolver `nullopt`, evita
-  // que um quadro desses pareca "fim da fonte" e interrompa a leitura dos seguintes.
+  // A frame may yield zero signals (unsupported PGN or all fields marked unavailable).
+  // Advancing in a loop instead of returning `nullopt` prevents such a frame from looking
+  // like "end of source" and stalling subsequent frames.
   while (!exhausted_ && signal_index_ >= current_signals_.size()) {
     advance();
   }
@@ -40,9 +47,9 @@ auto SimulatedReadingSource::next_reading() -> std::optional<domain::Reading> {
     return std::nullopt;
   }
 
-  // O ritmo vale por quadro, e nao por sinal: um quadro CAN chega inteiro no barramento,
-  // com todos os seus SPN de uma vez. Espacar sinal a sinal inventaria um atraso que o
-  // protocolo nao tem.
+  // Pacing applies per frame rather than per signal: a CAN frame arrives on the bus as a
+  // unit with all of its SPNs at once. Spacing individual signals would fabricate a delay
+  // that does not exist in the protocol.
   if (options_.paced && signal_index_ == 0 && std::chrono::steady_clock::now() < release_at_) {
     return std::nullopt;
   }

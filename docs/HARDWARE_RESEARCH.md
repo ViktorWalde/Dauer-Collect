@@ -1,132 +1,132 @@
-# Pesquisa de Hardware Embarcado Barato
+# Low-Cost Embedded Hardware Research
 
-Pesquisa inicial em 2026-07-07 para avaliar um conjunto realista de baixo custo para
-o DauerCollect. Preco e disponibilidade mudam; antes de comprar, validar em
-distribuidores locais.
+Initial research conducted on 2026-07-07 to evaluate a realistic, low-cost hardware stack
+for DauerCollect. Pricing and availability change; validate with local distributors before
+purchasing.
 
-## Recomendacao Inicial
+## Initial Recommendation
 
-Para o MVP em Linux embarcado:
+For the embedded Linux MVP:
 
 ```text
 Raspberry Pi Zero 2 W
-+ microSD industrial ou de boa qualidade
-+ fonte 5 V confiavel
-+ sensores digitais/analogicos via adaptadores simples
-+ caixa vedada
-+ MQTT por Wi-Fi quando houver rede
++ industrial-grade or high-endurance microSD card
++ reliable 5 V power supply
++ digital/analog sensors via simple adapters
++ sealed enclosure
++ MQTT over Wi-Fi when connectivity is available
 ```
 
-Motivo: o projeto e C++/Linux, precisa de fila duravel, logs, systemd, CTest e
-ferramentas normais de desenvolvimento. Um microcontrolador puro como ESP32 ou Pico
-2 W e excelente para no sensor remoto, mas muda o runtime e forca outra arquitetura
-de firmware. Para este repositorio, o caminho mais direto e Linux barato primeiro.
+Rationale: the project is C++/Linux and requires a durable queue, logging, systemd, CTest,
+and standard development tools. A bare microcontroller such as an ESP32 or Pico 2 W is
+great for a remote sensor node, but changes the runtime and forces a separate firmware
+architecture. For this repository, the most direct path is low-cost Linux first.
 
-## Opcoes Avaliadas
+## Evaluated Options
 
-| Opcao | Papel sugerido | Pontos fortes | Riscos |
-|-------|----------------|---------------|--------|
-| Raspberry Pi Zero 2 W | coletor Linux principal | Linux real, Wi-Fi, GPIO, systemd, C++ nativo | consumo maior que MCU, precisa microSD e fonte boa |
-| ESP32 DevKit | no sensor remoto ou coletor ultra barato | Wi-Fi/Bluetooth integrados, baixo consumo, ADC, amplo ecossistema | nao roda Linux; fila duravel e atualizacao ficam mais delicadas |
-| Raspberry Pi Pico 2 W | no sensor remoto simples | baixo custo, Wi-Fi, bom para leitura de sensor | nao roda Linux; firmware separado |
-| LoRa + MCU | campo sem Wi-Fi | longo alcance e baixo consumo | mais componentes, gateway, regulacao e teste de RF |
+| Option | Suggested Role | Strengths | Risks |
+|---|---|---|---|
+| Raspberry Pi Zero 2 W | primary Linux collector | real Linux, Wi-Fi, GPIO, systemd, native C++ | higher power draw than an MCU; needs a good microSD card and power supply |
+| ESP32 DevKit | remote sensor node or ultra-low-cost collector | integrated Wi-Fi/Bluetooth, low power, built-in ADC, broad ecosystem | does not run Linux; durable queuing and OTA updates are more delicate |
+| Raspberry Pi Pico 2 W | simple remote sensor node | low cost, Wi-Fi, well suited for sensor reading | does not run Linux; requires separate firmware |
+| LoRa + MCU | field areas without Wi-Fi | long range and low power | extra components, gateway, RF regulation, and RF testing |
 
 ## Raspberry Pi Zero 2 W
 
-A pagina oficial lista Raspberry Pi Zero 2 W como computador de US$15, com CPU Arm
-Cortex-A53 quad-core 1 GHz, 512 MB SDRAM, Wi-Fi 2.4 GHz 802.11 b/g/n, Bluetooth 4.2
-BLE, microSD e footprint de header GPIO de 40 pinos. A propria pagina informa
-producao prevista pelo menos ate janeiro de 2030.
+The official product page lists the Raspberry Pi Zero 2 W at US$15, featuring a quad-core
+1 GHz Arm Cortex-A53 CPU, 512 MB SDRAM, 2.4 GHz 802.11 b/g/n Wi-Fi, Bluetooth 4.2 BLE,
+microSD slot, and a 40-pin GPIO header footprint. The page states planned production
+through at least January 2030.
 
-Fonte: <https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/>
+Source: [Raspberry Pi Zero 2 W Product Page](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/)
 
-Uso recomendado no DauerCollect:
+Recommended use in DauerCollect:
 
-- daemon Linux principal;
-- persistencia local em arquivo ou SQLite;
-- publicacao MQTT;
-- leitura direta de sensores simples ou bridge com microcontrolador remoto;
-- desenvolvimento e CI proximos do ambiente final.
+- primary Linux daemon;
+- local persistence in a journal file or SQLite;
+- MQTT publishing;
+- direct reading of simple sensors or bridge to a remote microcontroller;
+- development and CI closely matching the target runtime environment.
 
 ## ESP32
 
-A Espressif posiciona o ESP32 como MCU com Wi-Fi e Bluetooth integrados, projeto
-robusto para ambiente industrial, baixo consumo e alto nivel de integracao. A pagina
-oficial tambem destaca operacao em faixa ampla de temperatura e uso como sistema
-standalone ou como dispositivo auxiliar de um host.
+Espressif positions the ESP32 as an MCU with integrated Wi-Fi and Bluetooth, ruggedized
+for industrial environments, with low power consumption and high integration. The official
+page also highlights a wide operating temperature range and use either standalone or as a
+companion to a host system.
 
-Fonte: <https://www.espressif.com/en/products/socs/esp32>
+Source: [Espressif ESP32 Overview](https://www.espressif.com/en/products/socs/esp32)
 
-Uso recomendado no DauerCollect:
+Recommended use in DauerCollect:
 
-- no sensor remoto de baixo consumo;
-- leitura analogica/digital perto da planta;
-- envio para um gateway Linux por Wi-Fi, ESP-NOW, serial ou outro enlace;
-- nao como alvo principal deste repositorio enquanto a base for C++/Linux.
+- low-power remote sensor node;
+- analog/digital sensing close to the crop or equipment;
+- forwarding readings to a Linux gateway over Wi-Fi, ESP-NOW, serial, or another link;
+- not the primary target of this repository while the codebase targets C++/Linux.
 
 ## Raspberry Pi Pico 2 W
 
-Reportagens de lancamento registram Pico 2 W como microcontrolador de US$7 com Wi-Fi
-2.4 GHz e Bluetooth 5.2, baseado no RP2350. E uma opcao barata para no sensor, mas
-tambem nao roda Linux.
+Launch coverage lists the Pico 2 W as a US$7 microcontroller with 2.4 GHz Wi-Fi and
+Bluetooth 5.2, based on the RP2350. It is an inexpensive option for a sensor node, but it
+also does not run Linux.
 
-Fonte: <https://www.theverge.com/2024/11/25/24305455/raspberry-pi-pico-2-w-wi-fi-wireless-microcontroller>
+Source: [The Verge -- Raspberry Pi Pico 2 W Launch](https://www.theverge.com/2024/11/25/24305455/raspberry-pi-pico-2-w-wi-fi-wireless-microcontroller)
 
-Uso recomendado:
+Recommended use:
 
-- alternativa ao ESP32 quando o ecossistema Raspberry Pi for preferivel;
-- prototipos de sensor simples;
-- firmware separado comunicando com o coletor Linux.
+- alternative to the ESP32 when the Raspberry Pi ecosystem is preferred;
+- simple sensor prototypes;
+- separate firmware communicating with the Linux collector.
 
-## Sensores de Baixo Custo
+## Low-Cost Sensors
 
-Conjunto inicial viavel:
+Viable initial set:
 
-- umidade do solo capacitiva, evitando modelos resistivos expostos a corrosao rapida;
-- DS18B20 para temperatura de solo ou agua;
-- BME280 para temperatura, umidade e pressao ambiente;
-- sensor de nivel por boia ou pressostato simples;
-- sensor de corrente ou rele auxiliar para estado de bomba.
+- capacitive soil moisture sensor, avoiding resistive models prone to rapid corrosion;
+- DS18B20 for soil or water temperature;
+- BME280 for ambient temperature, humidity, and pressure;
+- float switch or simple pressure switch for level sensing;
+- current sensor or auxiliary relay for pump state.
 
-Papers recentes reforcam que umidade do solo e parametro relevante para irrigacao e
-que sensores baratos exigem calibracao. Um estudo comparou sensores resistivos e
-capacitivos de baixo custo; outro descreveu um sistema IoT de baixo custo para umidade
-e temperatura do solo com correlacao alta contra observacoes gravimetricas em campo.
+Recent papers reinforce that soil moisture is a key irrigation parameter and that low-cost
+sensors require calibration. One study compared low-cost resistive and capacitive sensors;
+another described a low-cost IoT system for soil moisture and temperature achieving high
+correlation against gravimetric field measurements.
 
-Fontes:
+Sources:
 
-- <https://arxiv.org/abs/2210.03019>
-- <https://arxiv.org/abs/2206.07488>
+- [Comparison of Low-Cost Soil Moisture Sensors (arXiv:2210.03019)](https://arxiv.org/abs/2210.03019)
+- [Low-Cost IoT Soil Moisture and Temperature System (arXiv:2206.07488)](https://arxiv.org/abs/2206.07488)
 
-## Arquitetura de Hardware Recomendada
+## Recommended Hardware Architecture
 
 ```text
-                 Wi-Fi local quando existir
+                 Local Wi-Fi when available
                          |
- Sensores ---- Pi Zero 2 W / Linux ---- MQTT broker remoto
+ Sensors ---- Pi Zero 2 W / Linux ---- Remote MQTT broker
     |              |
-    |              +---- fila duravel em microSD
+    |              +---- durable queue on microSD
     |
-    +---- I2C / 1-Wire / GPIO / ADC externo
+    +---- I2C / 1-Wire / GPIO / external ADC
 ```
 
-Para area sem Wi-Fi:
+For areas without Wi-Fi:
 
 ```text
-Sensor + ESP32/Pico/LoRa  --->  Gateway Linux  --->  MQTT
-        bateria/solar              fila local
+Sensor + ESP32/Pico/LoRa  --->  Linux Gateway  --->  MQTT
+       battery/solar             local queue
 ```
 
-## Criterios Para Comprar
+## Purchasing Criteria
 
-1. Priorizar uma placa Linux para validar o daemon antes de espalhar sensores remotos.
-2. Usar sensor capacitivo de solo e calibrar por tipo de solo.
-3. Evitar depender de internet no ponto de coleta.
-4. Comprar fonte, caixa e conectores com a mesma seriedade que a placa.
-5. Registrar custo total, nao apenas custo da placa.
+1. Prioritize a Linux board to validate the daemon before deploying remote sensors.
+2. Use a capacitive soil sensor and calibrate it for the local soil type.
+3. Avoid requiring continuous internet connectivity at the collection point.
+4. Buy the power supply, enclosure, and connectors with the same care as the board.
+5. Track total system cost, not just the board price.
 
-## Decisao Proposta
+## Proposed Decision
 
-Comecar com Raspberry Pi Zero 2 W como gateway/coletor e um kit pequeno de sensores.
-Depois que fila duravel, MQTT e observabilidade estiverem funcionando, avaliar ESP32
-ou Pico 2 W como no remoto de baixo consumo.
+Start with a Raspberry Pi Zero 2 W as the collector/gateway and a small sensor kit. Once
+the durable queue, MQTT uplink, and observability are proven in operation, evaluate an
+ESP32 or Pico 2 W as a low-power remote node.

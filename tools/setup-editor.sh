@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Instala o clangd fixado (tools/editor-tools.txt) em build/editor-tools, sem tocar o sistema.
-# O VS Code aponta para ele em `clangd.path` (docs/engenharia/06-ambiente.md).
-# Refazer do zero: rm -rf build/editor-tools && tools/setup-editor.sh
+# Installs pinned clangd (tools/editor-tools.txt) into build/editor-tools without touching
+# system packages. VS Code points to it via `clangd.path` (docs/engineering/06-environment.md).
+# Rebuild from scratch: rm -rf build/editor-tools && tools/setup-editor.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 readonly VENV=build/editor-tools

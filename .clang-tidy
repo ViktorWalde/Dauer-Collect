@@ -24,15 +24,14 @@ Checks: >
   -readability-identifier-length,
   -readability-magic-numbers
 
-# Aviso do clang-tidy e erro, igual a -Werror na compilacao: o portao so vale se
-# reprovar. Exige versao fixa da ferramenta na CI, senao um check novo de uma versao
-# futura reprova codigo que nao mudou.
+# Treat clang-tidy warnings as errors, matching -Werror during compilation: a gate only
+# works if it fails the build. Requires a pinned tool version in CI, otherwise a new check
+# in a newer release would fail unchanged code.
 WarningsAsErrors: '*'
 
-# A regex e casada contra o caminho do header como o compilador o resolve, que aqui e
-# absoluto (/home/.../include/...). Uma regex ancorada em '^include/' nunca casaria, e o
-# efeito seria silencioso: todo aviso dentro de include/ some sem ninguem perceber. O
-# '(^|/)' aceita tanto caminho relativo quanto absoluto.
+# The regex matches against the compiler-resolved header path, which is absolute here
+# (/home/.../include/...). A regex anchored at '^include/' would never match, silently
+# dropping every warning inside include/. '(^|/)' matches both relative and absolute paths.
 HeaderFilterRegex: '(^|/)(include|src|apps|tests)/'
 FormatStyle: file
 CheckOptions:

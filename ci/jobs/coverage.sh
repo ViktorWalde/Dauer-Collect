@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Cobertura por fonte (llvm-cov) da biblioteca, com piso em ci/coverage-floor.txt.
+# Source-based coverage (llvm-cov) for the library, enforced against ci/coverage-floor.txt.
 #
-# Conta so src/ e include/: teste cobrindo teste nao diz nada. O piso e uma catraca: so
-# sobe. Quando a cobertura medida passa do piso, o job sugere o valor novo; quem sobe o
-# piso e um PR, para que a subida seja visivel.
+# Counts only src/ and include/: tests covering tests prove nothing. The floor is a ratchet
+# that only moves up. When measured coverage exceeds the floor, this job suggests the new
+# value; raising the floor happens in a PR so the increase is explicit.
 # shellcheck source=../lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 
 readonly BUILD=build/coverage
 readonly FLOOR_FILE=ci/coverage-floor.txt
 
-# A versao do llvm-cov precisa ser a do clang que instrumentou: o formato do perfil muda
-# entre versoes maiores.
+# The llvm-cov version must match the Clang that instrumented the binaries: profile format
+# changes across major versions.
 clang_major=$(clang++ -dumpversion | cut -d. -f1)
 llvm_tool() {
   if command -v "$1-${clang_major}" >/dev/null 2>&1; then printf '%s' "$1-${clang_major}"; else printf '%s' "$1"; fi
@@ -22,7 +22,7 @@ LLVM_COV=$(llvm_tool llvm-cov)
 rm -rf "${BUILD}/profiles"
 ci_workflow coverage
 
-ci_log "consolidando perfis"
+ci_log "merging coverage profiles"
 "$LLVM_PROFDATA" merge -sparse "${BUILD}"/profiles/*.profraw -o "${BUILD}/coverage.profdata"
 
 objects=()
@@ -39,23 +39,24 @@ ignore='(^|/)(tests|apps)/'
   -ignore-filename-regex="$ignore" -format=html -output-dir="${CI_OUT}/coverage-html" >/dev/null
 
 totals=$(grep '^TOTAL' "${CI_OUT}/coverage-report.txt")
-# Colunas do TOTAL: regioes(3), funcoes(3), linhas(3), ramos(3); o percentual e a terceira.
+# TOTAL columns: regions(3), functions(3), lines(3), branches(3); percentage is the third.
 line_percent=$(awk '{print $10}' <<<"$totals" | tr -d '%')
 branch_percent=$(awk '{print $13}' <<<"$totals" | tr -d '%')
 
 # shellcheck source=/dev/null
 source "$FLOOR_FILE"
-ci_log "cobertura: linhas ${line_percent}% (piso ${LINES_FLOOR}%), ramos ${branch_percent}% (piso ${BRANCHES_FLOOR}%)"
+ci_log "coverage: lines ${line_percent}% (floor ${LINES_FLOOR}%), branches ${branch_percent}% (floor ${BRANCHES_FLOOR}%)"
 
 below() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a + 0 < b + 0) }'; }
 if below "$line_percent" "$LINES_FLOOR" || below "$branch_percent" "$BRANCHES_FLOOR"; then
-  ci_fail "cobertura abaixo do piso de ${FLOOR_FILE}"
+  ci_fail "coverage below floor in ${FLOOR_FILE}"
 fi
 
-# A catraca anda em pontos inteiros: sugerir subir por fracao seria ruido a cada execucao.
+# The ratchet steps in whole percentage points: suggesting fractional bumps would add noise
+# on every run.
 line_whole=${line_percent%.*}
 branch_whole=${branch_percent%.*}
 if ((line_whole > LINES_FLOOR || branch_whole > BRANCHES_FLOOR)); then
-  printf 'cobertura acima do piso: suba %s para LINES_FLOOR=%s BRANCHES_FLOOR=%s\n' \
+  printf 'coverage above floor: bump %s to LINES_FLOOR=%s BRANCHES_FLOOR=%s\n' \
     "$FLOOR_FILE" "$line_whole" "$branch_whole"
 fi

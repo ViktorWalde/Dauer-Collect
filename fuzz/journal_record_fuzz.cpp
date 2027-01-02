@@ -1,13 +1,14 @@
-// Alvo: leitor do registro JSON da fila (`parse_journal_record`).
+// Target: journal JSON record parser (`parse_journal_record`).
 //
-// O leitor recebe o que estiver no disco depois de uma queda, entao qualquer sequencia de
-// bytes e entrada legitima. Propriedades:
-//   1. nunca lanca nem trava: registro ruim vira `nullopt`;
-//   2. registro aceito sobrevive a ida e volta pelo formato canonico, com a mesma leitura;
-//   3. o formato canonico e ponto fixo: reescrever o que foi relido nao muda um byte.
+// The parser reads whatever remains on disk after a crash, so any byte sequence is valid
+// test input. Properties:
+//   1. never throws or hangs: malformed records yield `nullopt`;
+//   2. any accepted record round-trips through the canonical format into an equal reading;
+//   3. the canonical format is a fixed point: re-serializing a reparsed reading changes zero
+//      bytes.
 //
-// A 3 e a que importa para a compactacao: ela reescreve o journal a partir do que leu, e um
-// formato que derivasse a cada volta mudaria o CRC das linhas sem que nada tivesse mudado.
+// Property 3 matters for compaction: compaction rewrites the journal from recovered readings,
+// and any formatting drift would alter record CRCs even when no data changed.
 
 #include "dauercollect/serialization/reading_json.hpp"
 #include "support/fuzz_input.hpp"
@@ -20,7 +21,7 @@ using dauercollect::fuzzing::FuzzInput;
 using dauercollect::fuzzing::require;
 using dauercollect::fuzzing::require_value;
 
-// NOLINTNEXTLINE(readability-identifier-naming): nome fixado pela interface do libFuzzer.
+// NOLINTNEXTLINE(readability-identifier-naming): required by the libFuzzer entry-point ABI.
 extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) -> int {
   const auto text = FuzzInput::as_string(std::span{data, size});
   const auto parsed = dauercollect::serialization::parse_journal_record(text);
@@ -33,12 +34,12 @@ extern "C" auto LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t siz
   const auto reparsed = dauercollect::serialization::parse_journal_record(canonical);
 
   const auto& again =
-      require_value(reparsed, "registro aceito precisa ser aceito de novo na forma canonica");
-  require(again == *parsed, "ida e volta pelo formato canonico precisa devolver a mesma leitura");
+      require_value(reparsed, "accepted record must parse again in its canonical form");
+  require(again == *parsed, "canonical round-trip must return the exact same reading");
   require(dauercollect::serialization::to_journal_record(again) == canonical,
-          "o formato canonico precisa ser ponto fixo");
+          "canonical format must be a fixed point");
 
-  // O payload MQTT sai da mesma leitura; nao pode lancar para nada que o leitor aceitou.
+  // MQTT payload derives from the same reading and must not throw for any accepted record.
   static_cast<void>(dauercollect::serialization::to_mqtt_payload(*parsed));
   return 0;
 }

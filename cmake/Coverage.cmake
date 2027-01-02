@@ -1,10 +1,10 @@
-# Cobertura por fonte do LLVM, ligada por DAUERCOLLECT_ENABLE_COVERAGE (preset coverage).
+# LLVM source-based coverage, enabled by DAUERCOLLECT_ENABLE_COVERAGE (coverage preset).
 #
-# So clang: a cobertura por fonte conta regioes e ramos, nao so linhas, e e a que
-# ci/jobs/coverage.sh sabe ler. Um build gcc com a opcao ligada falha no configure em vez de
-# produzir um relatorio em outro formato que o portao nao entenderia.
+# Clang only: source-based coverage tracks regions and branches, not just lines, and is the
+# format ci/jobs/coverage.sh expects. A GCC build with this option fails at configure time
+# instead of producing a report in a different format that the gate cannot parse.
 if(DAUERCOLLECT_ENABLE_COVERAGE AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  message(FATAL_ERROR "DAUERCOLLECT_ENABLE_COVERAGE exige clang (cobertura por fonte do LLVM)")
+  message(FATAL_ERROR "DAUERCOLLECT_ENABLE_COVERAGE requires clang (LLVM source-based coverage)")
 endif()
 
 function(dauercollect_enable_coverage target_name)
